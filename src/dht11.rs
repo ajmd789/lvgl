@@ -12,7 +12,9 @@ use esp_hal::{
 #[derive(Clone, Copy, Debug)]
 pub struct Reading {
     pub temperature: u8,
+    pub temperature_decimal: u8,
     pub humidity: u8,
+    pub humidity_decimal: u8,
 }
 
 pub struct Dht11 {
@@ -102,9 +104,17 @@ impl Dht11 {
             return None;
         }
 
+        // DHT11 frame: [RH int, RH frac, T int, T frac, checksum]. The
+        // fractional bytes are normally 0 on a real DHT11, but keep them so
+        // the UI can always render one decimal digit. Guard against garbage.
+        let humidity_decimal = if bytes[1] <= 9 { bytes[1] } else { 0 };
+        let temperature_decimal = if bytes[3] <= 9 { bytes[3] } else { 0 };
+
         Some(Reading {
             humidity: bytes[0],
+            humidity_decimal,
             temperature: bytes[2],
+            temperature_decimal,
         })
     }
 

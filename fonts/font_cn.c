@@ -1422,7 +1422,7 @@ lv_font_t lv_font_cn = {
  * Helpers callable from Rust.
  *-------------------------------------------------------------------------*/
 
-extern const lv_font_t lv_font_num48;
+extern const lv_font_t lv_font_num28;
 
 void cnfont_install(void) {
     lv_obj_set_style_text_font(lv_scr_act(), &lv_font_cn, 0);
@@ -1443,7 +1443,7 @@ void cnfont_num_setup(void *obj, const char *utf8, uint16_t rgb565) {
     lv_obj_t *o = (lv_obj_t *)obj;
     lv_color_t c;
     c.full = rgb565;
-    lv_obj_set_style_text_font(o, &lv_font_num48, 0);
+    lv_obj_set_style_text_font(o, &lv_font_num28, 0);
     lv_obj_set_style_text_color(o, c, 0);
     lv_obj_set_style_text_align(o, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(o, utf8);

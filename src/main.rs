@@ -141,7 +141,6 @@ struct WorkUi {
     temp_value: *mut lvgl_sys::lv_obj_t,
     hum_label: *mut lvgl_sys::lv_obj_t,
     hum_value: *mut lvgl_sys::lv_obj_t,
-    mode_label: *mut lvgl_sys::lv_obj_t,
 }
 
 static mut WORK_UI: Option<WorkUi> = None;
@@ -450,8 +449,11 @@ fn main() -> ! {
             match dht.read() {
                 Some(reading) => {
                     println!(
-                        "DHT11: temperature={}C humidity={}%",
-                        reading.temperature, reading.humidity
+                        "DHT11: temperature={}.{}C humidity={}.{}%",
+                        reading.temperature,
+                        reading.temperature_decimal,
+                        reading.humidity,
+                        reading.humidity_decimal
                     );
                     if manager.current == Work::Weather {
                         update_weather_values(reading);
@@ -581,46 +583,39 @@ fn build_ui() -> LvResult<()> {
     };
 
     let mut wt = Label::new()?;
-    wt.set_align(Align::Center, 0, -62)?;
+    wt.set_align(Align::Center, 0, -65)?;
     wt.set_size(200, 32)?;
     let wt_obj = wt.raw()?.as_ptr() as *mut lvgl_sys::lv_obj_t;
     let wt_text = CString::new("实时监测").unwrap();
     unsafe { cnfont_label_setup(wt_obj, wt_text.as_ptr(), rgb565(0x40, 0xE0, 0xFF)) };
 
     let mut tl = Label::new()?;
-    tl.set_align(Align::Center, -50, -25)?;
-    tl.set_size(90, 30)?;
+    tl.set_align(Align::Center, -54, -22)?;
+    tl.set_size(100, 30)?;
     let tl_obj = tl.raw()?.as_ptr() as *mut lvgl_sys::lv_obj_t;
     let tl_text = CString::new("温度").unwrap();
-    unsafe { cnfont_label_setup(tl_obj, tl_text.as_ptr(), rgb565(0xFF, 0xE0, 0x60)) };
+    unsafe { cnfont_label_setup(tl_obj, tl_text.as_ptr(), rgb565(0x00, 0xFF, 0x4C)) };
 
     let mut tv = Label::new()?;
-    tv.set_align(Align::Center, -50, 5)?;
-    tv.set_size(100, 60)?;
+    tv.set_align(Align::Center, -54, 29)?;
+    tv.set_size(110, 48)?;
     let tv_obj = tv.raw()?.as_ptr() as *mut lvgl_sys::lv_obj_t;
-    let tv_text = CString::new("--").unwrap();
+    let tv_text = CString::new("--.-").unwrap();
     unsafe { cnfont_num_setup(tv_obj, tv_text.as_ptr(), rgb565(0x40, 0xE0, 0xFF)) };
 
     let mut hl = Label::new()?;
-    hl.set_align(Align::Center, 50, -25)?;
-    hl.set_size(90, 30)?;
+    hl.set_align(Align::Center, 54, -22)?;
+    hl.set_size(100, 30)?;
     let hl_obj = hl.raw()?.as_ptr() as *mut lvgl_sys::lv_obj_t;
     let hl_text = CString::new("湿度").unwrap();
-    unsafe { cnfont_label_setup(hl_obj, hl_text.as_ptr(), rgb565(0xFF, 0x60, 0xC0)) };
+    unsafe { cnfont_label_setup(hl_obj, hl_text.as_ptr(), rgb565(0x00, 0xFF, 0x4C)) };
 
     let mut hv = Label::new()?;
-    hv.set_align(Align::Center, 50, 5)?;
-    hv.set_size(100, 60)?;
+    hv.set_align(Align::Center, 54, 29)?;
+    hv.set_size(110, 48)?;
     let hv_obj = hv.raw()?.as_ptr() as *mut lvgl_sys::lv_obj_t;
-    let hv_text = CString::new("--").unwrap();
+    let hv_text = CString::new("--.-").unwrap();
     unsafe { cnfont_num_setup(hv_obj, hv_text.as_ptr(), rgb565(0xFF, 0x60, 0xC0)) };
-
-    let mut ml = Label::new()?;
-    ml.set_align(Align::Center, 0, 92)?;
-    ml.set_size(200, 30)?;
-    let ml_obj = ml.raw()?.as_ptr() as *mut lvgl_sys::lv_obj_t;
-    let ml_text = CString::new("作品一: 烟花").unwrap();
-    unsafe { cnfont_label_setup(ml_obj, ml_text.as_ptr(), rgb565(0xFF, 0x80, 0xB0)) };
 
     unsafe {
         WORK_UI = Some(WorkUi {
@@ -633,7 +628,6 @@ fn build_ui() -> LvResult<()> {
             temp_value: tv_obj,
             hum_label: hl_obj,
             hum_value: hv_obj,
-            mode_label: ml_obj,
         });
     }
     apply_work(Work::Fireworks);
@@ -652,8 +646,7 @@ fn set_hidden(obj: *mut lvgl_sys::lv_obj_t, hidden: bool) {
     }
 }
 
-/// Hide one work's widgets and show the other's. Also refreshes the small
-/// "作品一 / 作品二" indicator pinned at the bottom.
+/// Hide one work's widgets and show the other's.
 fn apply_work(work: Work) {
     let ui = unsafe { WORK_UI.as_ref().expect("UI not built") };
 
@@ -674,16 +667,17 @@ fn apply_work(work: Work) {
         set_hidden(obj, weather_hidden);
     }
 
-    // The mode label is always visible.
-    set_hidden(ui.mode_label, false);
-    let text = match work {
-        Work::Fireworks => "作品一: 烟花",
-        Work::Weather => "作品二: 温湿度",
-    };
-    let c = CString::new(text).unwrap();
+    // Screen background follows the preview: white for 作品1, black for 作品2.
     unsafe {
-        cnfont_label_setup(ui.mode_label, c.as_ptr(), rgb565(0xFF, 0x80, 0xB0));
-        lvgl_sys::lv_obj_invalidate(lvgl_sys::lv_disp_get_scr_act(core::ptr::null_mut()));
+        let scr = lvgl_sys::lv_disp_get_scr_act(core::ptr::null_mut());
+        cnfont_set_bg(
+            scr,
+            match work {
+                Work::Fireworks => rgb565(0xFF, 0xFF, 0xFF),
+                Work::Weather => rgb565(0x00, 0x00, 0x00),
+            },
+        );
+        lvgl_sys::lv_obj_invalidate(scr);
     }
 }
 
@@ -691,15 +685,15 @@ fn apply_work(work: Work) {
 fn update_weather_values(reading: Reading) {
     let ui = unsafe { WORK_UI.as_ref().expect("UI not built") };
 
-    let mut temp: HString<12> = HString::new();
-    let _ = write!(temp, "{}℃", reading.temperature);
+    let mut temp: HString<16> = HString::new();
+    let _ = write!(temp, "{}.{}℃", reading.temperature, reading.temperature_decimal);
     let temp_c = CString::new(temp.as_str()).unwrap();
     unsafe {
         cnfont_num_setup(ui.temp_value, temp_c.as_ptr(), rgb565(0x40, 0xE0, 0xFF));
     }
 
-    let mut hum: HString<12> = HString::new();
-    let _ = write!(hum, "{}%", reading.humidity);
+    let mut hum: HString<16> = HString::new();
+    let _ = write!(hum, "{}.{}%", reading.humidity, reading.humidity_decimal);
     let hum_c = CString::new(hum.as_str()).unwrap();
     unsafe {
         cnfont_num_setup(ui.hum_value, hum_c.as_ptr(), rgb565(0xFF, 0x60, 0xC0));

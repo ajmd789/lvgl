@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GC9A01 240×240 圆屏 · 样式预览</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: #0e1420; color: #e8eef8; }
+  .app { display: flex; min-height: 100vh; }
+  .panel { width: 330px; flex: 0 0 330px; padding: 18px 20px 40px; background: #151d2e; border-right: 1px solid #28334a; overflow-y: auto; }
+  .panel h1 { font-size: 17px; margin: 0 0 4px; color: #7fe3ff; }
+  .panel .hint { font-size: 11px; color: #8a97ad; line-height: 1.6; margin-bottom: 16px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 18px; }
+  .tabs button { flex: 1; padding: 8px 0; border: 1px solid #33405a; background: #1b263b; color: #aab7cc; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .tabs button.active { background: #1f6f8b; border-color: #40d8ff; color: #fff; }
+  .group { border-top: 1px solid #28334a; padding-top: 12px; margin-top: 12px; }
+  .group h2 { font-size: 12px; color: #6fd3ff; margin: 0 0 10px; letter-spacing: 1px; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .row label { flex: 0 0 86px; font-size: 12px; color: #b9c5d8; }
+  .row input[type=range] { flex: 1; min-width: 0; accent-color: #40d8ff; }
+  .row .val { flex: 0 0 42px; text-align: right; font-size: 12px; color: #ffd166; font-variant-numeric: tabular-nums; }
+  .row input[type=color] { width: 34px; height: 26px; border: none; border-radius: 4px; padding: 0; background: transparent; cursor: pointer; }
+  .btn-export { width: 100%; margin-top: 18px; padding: 10px; background: #2a7f6f; color: #fff; border: 1px solid #46d6b0; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  #out { display: none; margin-top: 10px; width: 100%; height: 150px; background: #0b111c; color: #9fe8c8; border: 1px solid #33405a; border-radius: 6px; padding: 8px; font-size: 11px; font-family: Consolas, monospace; resize: vertical; }
+  .stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; }
+  .screen-wrap { position: relative; width: 240px; height: 240px; }
+  .screen { width: 240px; height: 240px; border-radius: 50%; overflow: hidden; position: relative; background: #fff; box-shadow: 0 0 0 10px #1a2335, 0 0 40px #0008; }
+  .caption { font-size: 12px; color: #7f8da5; }
+  .caption b { color: #40d8ff; }
+  /* work 1 */
+  .canvas1 { position: absolute; left: 0; top: 0; width: 240px; height: 120px; background: #080a20; }
+  .title1 { position: absolute; width: 220px; left: 10px; text-align: center; white-space: nowrap; }
+  .btn1 { position: absolute; left: 45px; width: 150px; height: 55px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+  /* work 2 */
+  .panel2 { position: absolute; left: 10px; width: 220px; height: 170px; border-radius: 18px; box-shadow: inset 0 0 0 2px #40e0ff; }
+  .wtitle { position: absolute; left: 0; width: 220px; text-align: center; top: 5px; color: #40e0ff; }
+  .clabel, .cvalue { position: absolute; width: 110px; text-align: center; white-space: nowrap; }
+  .cvalue { font-weight: bold; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="panel">
+    <h1>圆屏样式预览</h1>
+    <div class="hint">模拟 GC9A01 · 240×240 圆形屏。拖动参数即时预览，满意后把数值告诉我，我同步到固件。浏览器字体与 LVGL 字库度量略有差异，以实物为准。</div>
+    <div class="tabs">
+      <button id="tab1" class="active" onclick="switchTab(1)">作品1 烟花</button>
+      <button id="tab2" onclick="switchTab(2)">作品2 温湿度</button>
+    </div>
+
+    <div id="ctrl1">
+      <div class="group"><h2>文字 / 按钮</h2>
+        <div class="row"><label>标题字号</label><input type="range" id="t1size" min="20" max="44" value="28"><span class="val" id="t1size_v"></span></div>
+        <div class="row"><label>标题 Y</label><input type="range" id="t1y" min="10" max="90" value="45"><span class="val" id="t1y_v"></span></div>
+        <div class="row"><label>标题颜色</label><input type="color" id="t1color" value="#ff80b0"><span class="val"></span></div>
+        <div class="row"><label>按钮 Y</label><input type="range" id="b1y" min="60" max="115" value="100"><span class="val" id="b1y_v"></span></div>
+        <div class="row"><label>按钮颜色</label><input type="color" id="b1color" value="#ffe060"><span class="val"></span></div>
+      </div>
+    </div>
+
+    <div id="ctrl2" style="display:none">
+      <div class="group"><h2>数值</h2>
+        <div class="row"><label>数字字号</label><input type="range" id="n2size" min="24" max="56" value="28"><span class="val" id="n2size_v"></span></div>
+        <div class="row"><label>两列间距</label><input type="range" id="n2gap" min="40" max="72" value="54"><span class="val" id="n2gap_v"></span></div>
+        <div class="row"><label>数字 Y</label><input type="range" id="n2y" min="-10" max="35" value="29"><span class="val" id="n2y_v"></span></div>
+        <div class="row"><label>温度颜色</label><input type="color" id="tc" value="#40e0ff"><span class="val"></span></div>
+        <div class="row"><label>湿度颜色</label><input type="color" id="hc" value="#ff60c0"><span class="val"></span></div>
+      </div>
+      <div class="group"><h2>标签 / 面板</h2>
+        <div class="row"><label>标签 Y</label><input type="range" id="l2y" min="-50" max="5" value="-22"><span class="val" id="l2y_v"></span></div>
+        <div class="row"><label>标题 Y</label><input type="range" id="w2y" min="-90" max="-40" value="-65"><span class="val" id="w2y_v"></span></div>
+        <div class="row"><label>标签颜色</label><input type="color" id="l2c" value="#00ff4c"><span class="val"></span></div>
+        <div class="row"><label>面板颜色</label><input type="color" id="p2c" value="#101838"><span class="val"></span></div>
+        <div class="row"><label>屏幕底色</label><input type="color" id="bg2" value="#000000"><span class="val"></span></div>
+      </div>
+    </div>
+
+    <button class="btn-export" onclick="exportCfg()">导出当前参数</button>
+    <textarea id="out" readonly></textarea>
+  </aside>
+
+  <main class="stage">
+    <div class="screen-wrap">
+      <div class="screen" id="screen"></div>
+    </div>
+    <div class="caption">预览尺寸 <b>240 × 240</b> · 圆形裁剪 · 点击左侧参数实时生效</div>
+  </main>
+</div>
+
+<script>
+let tab = 1;
+const $ = id => document.getElementById(id);
+function switchTab(n) {
+  tab = n;
+  $('tab1').classList.toggle('active', n === 1);
+  $('tab2').classList.toggle('active', n === 2);
+  $('ctrl1').style.display = n === 1 ? '' : 'none';
+  $('ctrl2').style.display = n === 2 ? '' : 'none';
+  render();
+}
+function bindRange(id) {
+  $(id).addEventListener('input', () => { $(id + '_v').textContent = $(id).value; render(); });
+  $(id + '_v').textContent = $(id).value;
+}
+['t1size','t1y','b1y','n2size','n2gap','n2y','l2y','w2y'].forEach(bindRange);
+['t1color','b1color','tc','hc','l2c','p2c','bg2'].forEach(id => $(id).addEventListener('input', render));
+
+function render() {
+  const s = $('screen');
+  if (tab === 1) {
+    s.style.background = '#fff';
+    const ty = 120 + +$('t1y').value - 20;
+    const by = 120 + +$('b1y').value - 27.5;
+    s.innerHTML =
+      '<div class="canvas1"></div>' +
+      '<div class="title1" style="top:' + ty + 'px;font-size:' + $('t1size').value + 'px;color:' + $('t1color').value + '">田红悦我爱你</div>' +
+      '<div class="btn1" style="top:' + by + 'px;background:' + $('b1color').value + ';color:#201000">放烟花</div>';
+  } else {
+    s.style.background = $('bg2').value;
+    const gap = +$('n2gap').value;
+    const leftL = 55 - gap, leftR = 55 + gap;
+    const labelTop = +$('l2y').value + 80;
+    const valueTop = +$('n2y').value + 71;
+    const titleTop = +$('w2y').value + 79;
+    s.innerHTML =
+      '<div class="panel2" style="top:25px;background:' + $('p2c').value + '">' +
+        '<div class="wtitle" style="top:' + titleTop + 'px;font-size:20px">实时监测</div>' +
+        '<div class="clabel" style="left:' + leftL + 'px;top:' + labelTop + 'px;font-size:20px;color:' + $('l2c').value + '">温度</div>' +
+        '<div class="cvalue" style="left:' + leftL + 'px;top:' + valueTop + 'px;font-size:' + $('n2size').value + 'px;color:' + $('tc').value + '">26.5℃</div>' +
+        '<div class="clabel" style="left:' + leftR + 'px;top:' + labelTop + 'px;font-size:20px;color:' + $('l2c').value + '">湿度</div>' +
+        '<div class="cvalue" style="left:' + leftR + 'px;top:' + valueTop + 'px;font-size:' + $('n2size').value + 'px;color:' + $('hc').value + '">40.7%</div>' +
+      '</div>';
+  }
+}
+function exportCfg() {
+  const o = $('out');
+  o.style.display = 'block';
+  if (tab === 1) {
+    o.value = '作品1：\n标题字号 ' + $('t1size').value + 'px  (当前字库 28px，改字号需重新生成 font_cn.c)\n' +
+      '标题 Y 偏移 ' + $('t1y').value + '  颜色 ' + $('t1color').value + '\n' +
+      '按钮 Y 偏移 ' + $('b1y').value + '  颜色 ' + $('b1color').value;
+  } else {
+    o.value = '作品2：\n数字字号 ' + $('n2size').value + 'px  (需重新生成 font_num.c)\n' +
+      '两列中心 ±' + $('n2gap').value + 'px  数字 Y ' + $('n2y').value + '  标签 Y ' + $('l2y').value + '\n' +
+      '标题 Y ' + $('w2y').value + '\n' +
+      '温度 ' + $('tc').value + '  湿度 ' + $('hc').value + '  标签 ' + $('l2c').value + '\n' +
+      '面板 ' + $('p2c').value + '  屏幕底色 ' + $('bg2').value;
+  }
+  o.select();
+}
+render();
+</script>
+</body>
+</html>

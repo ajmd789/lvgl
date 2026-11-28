@@ -130,7 +130,7 @@ display initialized; flashing red/green/blue
 ### 4.4 两个作品 / LVGL 验证
 
 **作品1（烟花）**：中文 **"田红悦我爱你"** + 黄色按钮 **"放烟花"**，上半屏放烟花。
-**作品2（温湿度）**：中文 **"实时监测 / 温度 / 湿度"** + 48px 大号数字（青色温度、粉色湿度）。
+**作品2（温湿度）**：黑色屏幕底色 + 深色圆角面板（青色描边），中文 **"实时监测 / 温度 / 湿度"**（绿色标签 `#00FF4C`）+ 28px 大号数字（青色温度 `#40E0FF`、粉色湿度 `#FF60C0`），温湿度都显示到小数点后一位，例如 `26.5℃` / `40.7%`。两列中心 ±54px、数字 Y=29、标签 Y=-22、标题 Y=-65。作品1 则保持白色底色 + 深色画布。屏幕上不显示"作品一 / 作品二"字样，切换靠 BOOT 键手感。
 
 操作方式（屏幕无触摸，全部用 BOOT 键 GPIO0）：
 
@@ -140,9 +140,9 @@ display initialized; flashing red/green/blue
 
 验证方式：
 
-- ✅ 底部出现 `作品一: 烟花` / `作品二: 温湿度` 提示 → 作品管理状态机正常
-- ✅ 作品2显示类似 `25℃` / `43%` → DHT11 + 大字库全线打通
-- ✅ 串口每 2 秒打印 `DHT11: temperature=25C humidity=43%` → 传感器读数正常
+- ✅ 短按 BOOT 能在烟花页和温湿度页之间切换 → 作品管理状态机正常（画面上没有"作品"字样）
+- ✅ 作品2显示类似 `26.5℃` / `40.7%` → DHT11 + 大字库全线打通
+- ✅ 串口每 2 秒打印 `DHT11: temperature=26.5C humidity=40.7%` → 传感器读数正常
 - ❌ 串口一直 `DHT11: read failed` → 检查 GPIO4 接线、共地；长线加 4.7kΩ 上拉
 - ❌ 中文显示成方框/空白 → 字库没编进来或没加 `--no-compress`，检查 `fonts/font_cn.c` 和 `build.rs`
 - ❌ 屏幕还是红绿蓝 → 烧录的是旧固件，重新烧
@@ -160,15 +160,16 @@ display initialized; flashing red/green/blue
     --symbols "田红悦我爱你点放烟花温度湿度实时监测作品一二无数据℃%0123456789:.-" `
     --lv-font-name lv_font_cn -o fonts/font_cn.c
   ```
-- **重新生成大号数字字库（48px，温湿度数值用）**：
+- **重新生成大号数字字库（28px，温湿度数值用）**：
   ```powershell
-  npx -y lv_font_conv@1.5.3 --font "C:/Windows/Fonts/simhei.ttf" --size 48 --bpp 4 `
+  npx -y lv_font_conv@1.5.3 --font "C:/Windows/Fonts/simhei.ttf" --size 28 --bpp 4 `
     --no-compress --format lvgl --symbols "0123456789℃%.-:" `
-    --lv-font-name lv_font_num48 -o fonts/font_num.c
+    --lv-font-name lv_font_num28 -o fonts/font_num.c
   ```
 
   ⚠️ **必须加 `--no-compress`**：默认生成的字库是 RLE 压缩格式（`.bitmap_format = 1`），而本项目 LVGL 配置里 `LV_USE_FONT_COMPRESSED = 0`，会导致字形描述符能排版、但取不到位图，表现就是**汉字完全不显示**。生成后请把 C 辅助函数块（`cnfont_install` / `cnfont_label_setup` / `cnfont_num_setup` / `cnfont_set_bg`）重新接回 `font_cn.c` 末尾的 `#endif` 之前（可用 `fonts/font_cn.c.bak` 复制）。
   然后 `cargo build --release` 会自动通过 `build.rs` 重新编译两个字库。
+- **可视化调样式（不用反复烧录）**：用浏览器打开项目根目录的 `preview.html`，它模拟 240×240 圆形屏，两个 Tab 对应作品1/作品2，拖滑块即可预览字号、位置、配色；点"导出当前参数"拿到数值后告诉我，我同步进固件。注意浏览器字体与 LVGL 字库度量略有差异，最终以实物为准。
 - **改烟花参数**：`Fireworks::explode()` 里的 `palette` 改配色，`speed`/`life` 改速度和持续时间；`main()` 循环里的 `delay.delay_millis(16)` 改帧率。
 
 ---
@@ -192,10 +193,10 @@ lvgl = { version = "0.6.2", default-features = false,
 2. **draw buffer**：`DrawBuffer<240*40>` = 40 行条带（19.2KB），partial 刷新。
 3. **tick**：主循环里 `delay.delay_millis(16)` + `lvgl::tick_inc(16ms)` 推进 LVGL 时钟（约 60FPS，配合烟花动画）。
 4. **主循环**：每轮 `lvgl::tick_inc(16ms)` + `lvgl::task_handler()`；轮询 BOOT 键边沿（短按切换作品、长按放烟花），每 2 秒读一次 DHT11。
-5. **作品管理**：`WorkManager` 管理 `Work::Fireworks` / `Work::Weather`，`apply_work()` 通过 `LV_OBJ_FLAG_HIDDEN` 隐藏/显示两组控件，底部 mode label 常驻显示当前作品。
-6. **中文字库**：`fonts/font_cn.c`（28px 中文标签）和 `fonts/font_num.c`（48px 数字/℃/%）均由 `lv_font_conv --no-compress` 生成，再由 `build.rs` 用 cc 编成 `libcnfont.a`，`main.rs` 通过 C 辅助函数把字体/颜色/文本应用到控件。
+5. **作品管理**：`WorkManager` 管理 `Work::Fireworks` / `Work::Weather`，`apply_work()` 通过 `LV_OBJ_FLAG_HIDDEN` 隐藏/显示两组控件；界面上不显示作品名称。
+6. **中文字库**：`fonts/font_cn.c`（28px 中文标签）和 `fonts/font_num.c`（28px 数字/℃/%）均由 `lv_font_conv --no-compress` 生成，再由 `build.rs` 用 cc 编成 `libcnfont.a`，`main.rs` 通过 C 辅助函数把字体/颜色/文本应用到控件。
 7. **Canvas 烟花**：上半屏一个 `Canvas`（240×120 RGB565 buffer 从堆分配），`Fireworks` 结构体管理火箭 + 粒子（xorshift PRNG + SIN256 查表，不用 libm），`render_fireworks()` 用 `lv_canvas_set_px_color()` 逐点画，`lv_obj_invalidate()` 触发重绘。
-8. **DHT11 驱动**：`src/dht11.rs` 用 `Flex` 双向引脚实现单总线时序：20ms 起始低电平 → 响应脉冲 → 40bit 数据（高电平 ~10 计数=0，~32 计数=1，阈值 20）→ 校验和。首次读取可能失败，之后每 2 秒稳定更新。
+8. **DHT11 驱动**：`src/dht11.rs` 用 `Flex` 双向引脚实现单总线时序：20ms 起始低电平 → 响应脉冲 → 40bit 数据（高电平 ~10 计数=0，~32 计数=1，阈值 20）→ 校验和。5 字节帧里的湿度小数 `[1]` 和温度小数 `[3]` 一并解出，UI 上固定显示一位小数。首次读取可能失败，之后每 2 秒稳定更新。
 
 `build_ui()` 里用 `Label::new()` / `Btn::new()` / `Canvas::new()` 建控件，`set_align(Align::Center, x, y)` 定位，`set_size(w, h)` 设大小。字符串用 `cstr_core::CString`。按钮的点击回调用 `btn.on_event(|_, event| ...)` + `matches!(event, Event::Clicked)`。
 
@@ -209,7 +210,7 @@ rust-toolchain.toml     # 指定 esp 工具链
 .cargo/config.toml      # target / build-std / runner / LVGL 交叉编译环境变量
 build.rs                # 用 cc 编译 fonts/font_cn.c + font_num.c 成 libcnfont.a
 fonts/font_cn.c         # 28px 中文字库（中文标签 + 数字 + ℃/%）
-fonts/font_num.c        # 48px 大号数字字库（温湿度数值）
+fonts/font_num.c        # 28px 大号数字字库（温湿度数值）
 src/main.rs             # 主程序：屏幕 + LVGL + flush + tick + 作品管理 + 烟花 + 温湿度 UI
 src/dht11.rs            # DHT11 单总线驱动（GPIO4）
 README.md               # 本文档
