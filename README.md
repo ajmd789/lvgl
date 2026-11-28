@@ -1,0 +1,254 @@
+# ESP32-S3 + GC9A01 圆屏 · Rust 点屏 / LVGL 工程
+
+用 Rust（`esp-hal`）在 ESP32-S3 上驱动 1.28 寸圆形 GC9A01 屏（240×240，RGB565，SPI），并接入 LVGL。当前包含两个可切换的作品：作品1「烟花」、作品2「DHT11 温湿度监测站」。
+
+---
+
+## 1. 硬件接线
+
+屏幕型号：**M128-240240-RGB-7-V1.0**，IC 为 GC9A01，7 针，**无独立背光脚**（背光板上已接 3V3）。
+
+| 屏幕丝印 | 功能 | ESP32-S3 引脚 | 备注 |
+|---|---|---|---|
+| VCC | 电源正极 | **3V3** | ⚠️ 切勿接 5V，会烧毁屏幕 |
+| GND | 地 | **GND** | 必须与 ESP32 共地 |
+| SCL | SPI 时钟 | **GPIO12** | SPI2 SCK |
+| SDA | SPI 数据 | **GPIO11** | SPI2 MOSI |
+| DC | 数据/命令选择 | **GPIO10** | |
+| CS | 片选（低有效） | **GPIO9** | |
+| RST | 硬件复位（低有效） | **GPIO18** | |
+
+⚠️ 避坑：不要接 GPIO19/20（USB D-/D+）、GPIO26~32（Flash/PSRAM）、GPIO0（启动脚）。
+
+屏幕丝印顺序（照片转正后从左到右）是 `CS / DC / RST / SDA / SCL / GND / VCC`，**不是** `RST / DC / CS / ...`，接线时按丝印文字认，别按位置猜。
+
+DHT11 温湿度传感器（作品2）：
+
+| DHT11 引脚 | ESP32-S3 引脚 | 备注 |
+|---|---|---|
+| VCC | **3V3** | 部分模块也支持 5V，但这里统一用 3V3 |
+| GND | **GND** | 与屏幕、ESP32 共地 |
+| DATA | **GPIO4** | 单总线，代码里已开启内部上拉；长线建议在 DATA 与 3V3 之间加 4.7kΩ 外部上拉 |
+
+---
+
+## 2. 环境准备（本 Windows 机器已配好）
+
+这是 Xtensa 目标，不能用普通 stable Rust 工具链。本机已手动装好并使用名为 `esp` 的自定义工具链：
+
+| 组件 | 路径 |
+|---|---|
+| Xtensa Rust toolchain | 通过 `rustup toolchain link esp` 注册，指向 `C:\Users\Archimedes\esp-tools\rust-esp` |
+| Xtensa GCC | `C:\Users\Archimedes\esp-tools\gcc\xtensa-esp-elf\bin` |
+| ESP LLVM / clang | `C:\Users\Archimedes\esp-tools\llvm\esp-clang\bin` |
+| espflash | `C:\Users\Archimedes\.cargo\bin\espflash.exe` |
+
+`rust-toolchain.toml` 指定 `channel = "esp"`；`.cargo/config.toml` 指定 target 为 `xtensa-esp32s3-none-elf` 并开启 `build-std = ["core", "alloc"]`，所以在项目目录里直接 `cargo` 就会自动用对工具链。
+
+**换一台新机器**时需要：用 `espup install` 装 Xtensa 工具链（国内网络建议用镜像手动下载），并把 `%USERPROFILE%\.cargo\bin`、GCC `bin`、LLVM `bin` 加入 PATH，设置 `LIBCLANG_PATH` 指向 ESP LLVM 的 `lib` 目录。
+
+确认环境正常：
+
+```powershell
+rustc --version        # 应显示 esp-1.97 之类的版本
+cargo --version
+espflash --version
+```
+
+> 如果新开的终端里 `cargo` 找不到：环境变量已写入用户级 PATH，但需要**重开 VS Code / PowerShell 窗口**才会生效。临时救急可在当前窗口执行：
+> ```powershell
+> $env:PATH = "$env:USERPROFILE\.cargo\bin;C:\Users\Archimedes\esp-tools\gcc\xtensa-esp-elf\bin;C:\Users\Archimedes\esp-tools\llvm\esp-clang\bin;$env:PATH"
+> ```
+
+---
+
+## 3. 编译与烧录（日常启动流程）
+
+**每次改完代码，标准三步：**
+
+```powershell
+# 在项目根目录 C:\Users\Archimedes\Desktop\codes\lvgl 下
+
+# 1. 编译 Release 固件
+cargo build --release
+
+# 2. 烧录（ESP32 通过 USB 连着，串口一般是 COM3）
+espflash flash --port COM3 --after hard-reset target/xtensa-esp32s3-none-elf/release/gc9a01-esp32s3
+
+# 3. 断电再重新上电（不是只按复位键），让芯片跑新固件
+```
+
+也可以直接用 `cargo run --release`（`.cargo/config.toml` 里配了 runner 为 `espflash flash --monitor`，会烧录并打开串口监视器）。
+
+**烧录常见报错：**
+
+- `serial_not_found` / COM3 变 `Unknown`：USB 重新插拔一次，或关掉占用串口的串口监视器 / PlatformIO 后台服务。
+- `Failed to connect to the device`：重试一次，或加 `--after hard-reset`。
+- `ESP-IDF App Descriptor missing`：`esp-bootloader-esp-idf` 版本需 ≥0.6.0（本项目已固定）。
+
+---
+
+## 4. 怎么验证 / "单测"
+
+这是 `no_std` 裸机固件，**没有常规 `cargo test` 单元测试环境**。验证靠"烧录 → 观察屏幕 → 看串口日志"三层：
+
+### 4.1 编译层验证（最快）
+
+```powershell
+cargo build --release
+```
+
+只要编译通过，类型/API 层面的问题就排除了。链接阶段出现 `RWX permissions` 警告属正常，可忽略。
+
+### 4.2 串口日志验证
+
+烧录后用任意串口工具打开 COM3，波特率 **115200**：
+
+```powershell
+# PowerShell 临时抓 5 秒日志
+$p = New-Object System.IO.Ports.SerialPort('COM3',115200)
+$p.Open(); Start-Sleep -Milliseconds 5000
+$p.ReadExisting(); $p.Close()
+```
+
+正常应看到：
+```
+ESP32-S3 + GC9A01 7-pin round display
+display initialized; flashing red/green/blue
+```
+看到这些说明程序跑起来了。若串口无输出，多半是复位时序问题（芯片停在下载模式），断电重新上电即可，不代表固件坏了。
+
+### 4.3 屏幕点屏验证（最直观）
+
+当前 `src/main.rs` 的循环会让屏幕依次刷 **红 → 绿 → 蓝**，每色 1 秒：
+
+- ✅ 三色正常切换 → 接线、初始化、SPI 全部正常，可以接 LVGL。
+- ❌ 全黑 / 淡蓝细纹且不动 → 接线错位或供电问题，回第 1 节逐根核对。
+- ❌ 显示青 / 紫 / 黄（红绿蓝的反色）→ 屏幕 INVON 状态不匹配，代码里 `Builder` 需保留 `.invert_colors(ColorInversion::Inverted)`。
+- ⚠️ 能看到一条线从上到下扫描 → GC9A01 是边写 RAM 边显示、无双缓冲，属正常现象；提 SPI 频率可减轻，真正的整体切换要靠 LVGL 局部刷新。
+
+### 4.4 两个作品 / LVGL 验证
+
+**作品1（烟花）**：中文 **"田红悦我爱你"** + 黄色按钮 **"放烟花"**，上半屏放烟花。
+**作品2（温湿度）**：中文 **"实时监测 / 温度 / 湿度"** + 48px 大号数字（青色温度、粉色湿度）。
+
+操作方式（屏幕无触摸，全部用 BOOT 键 GPIO0）：
+
+- **短按 BOOT**（< 1 秒）：作品1 ↔ 作品2 切换
+- **长按 BOOT**（≥ 1 秒）：在作品1里发射烟花（作品2里长按无效）
+- 屏幕按钮的 `Event::Clicked` 回调仍保留，但无触摸时实际用不到
+
+验证方式：
+
+- ✅ 底部出现 `作品一: 烟花` / `作品二: 温湿度` 提示 → 作品管理状态机正常
+- ✅ 作品2显示类似 `25℃` / `43%` → DHT11 + 大字库全线打通
+- ✅ 串口每 2 秒打印 `DHT11: temperature=25C humidity=43%` → 传感器读数正常
+- ❌ 串口一直 `DHT11: read failed` → 检查 GPIO4 接线、共地；长线加 4.7kΩ 上拉
+- ❌ 中文显示成方框/空白 → 字库没编进来或没加 `--no-compress`，检查 `fonts/font_cn.c` 和 `build.rs`
+- ❌ 屏幕还是红绿蓝 → 烧录的是旧固件，重新烧
+- ❌ 屏幕全黑但串口有 `LVGL UI ready` → flush 回调有问题，检查颜色转换/区域坐标
+- ❌ 编译期报链接错误 `dangerous relocation: call8 ... memmove` → `.cargo/config.toml` 里的 `CFLAGS_xtensa_esp32s3_none_elf = "-mlongcalls"` 丢了，补回去
+- ❌ 链接报 `region DRAM0_0 overflowed` / 段溢出 → 堆太大，把 `heap_allocator!(size: ...)` 调小（当前 96KB）
+
+### 4.5 中文文字 / 烟花怎么改
+
+- **改中文内容**：改 `src/main.rs` 里对应的 `CString::new(...)`。字库只含生成时列的字符——要加新字，用下面命令重新生成。
+- **重新生成中文字库（28px，标签用）**：
+  ```powershell
+  npx -y lv_font_conv@1.5.3 --font "C:/Windows/Fonts/simhei.ttf" --size 28 --bpp 4 `
+    --no-compress --format lvgl `
+    --symbols "田红悦我爱你点放烟花温度湿度实时监测作品一二无数据℃%0123456789:.-" `
+    --lv-font-name lv_font_cn -o fonts/font_cn.c
+  ```
+- **重新生成大号数字字库（48px，温湿度数值用）**：
+  ```powershell
+  npx -y lv_font_conv@1.5.3 --font "C:/Windows/Fonts/simhei.ttf" --size 48 --bpp 4 `
+    --no-compress --format lvgl --symbols "0123456789℃%.-:" `
+    --lv-font-name lv_font_num48 -o fonts/font_num.c
+  ```
+
+  ⚠️ **必须加 `--no-compress`**：默认生成的字库是 RLE 压缩格式（`.bitmap_format = 1`），而本项目 LVGL 配置里 `LV_USE_FONT_COMPRESSED = 0`，会导致字形描述符能排版、但取不到位图，表现就是**汉字完全不显示**。生成后请把 C 辅助函数块（`cnfont_install` / `cnfont_label_setup` / `cnfont_num_setup` / `cnfont_set_bg`）重新接回 `font_cn.c` 末尾的 `#endif` 之前（可用 `fonts/font_cn.c.bak` 复制）。
+  然后 `cargo build --release` 会自动通过 `build.rs` 重新编译两个字库。
+- **改烟花参数**：`Fireworks::explode()` 里的 `palette` 改配色，`speed`/`life` 改速度和持续时间；`main()` 循环里的 `delay.delay_millis(16)` 改帧率。
+
+---
+
+## 5. LVGL 实现要点（改 UI 时参考）
+
+用的绑定是 `lvgl 0.6.2`（对应 LVGL 8.3 C 源码，内置在 `lvgl-sys` 里，不用联网）。
+
+关键配置在 `Cargo.toml`：
+```toml
+lvgl = { version = "0.6.2", default-features = false,
+         features = ["alloc", "unsafe_no_autoinit", "use-vendored-config", "embedded_graphics"] }
+```
+- `alloc`：让 LVGL 用 `esp-alloc` 提供的堆（128KB）
+- `unsafe_no_autoinit`：裸机必须开，代码里手动调 `lvgl::init()`
+- `use-vendored-config`：用内置 `lv_conf.h`（16 位色、48KB LVGL 内存、非 custom tick）
+- `embedded_graphics`：绕过 0.6.2 的一个 bug（pointer 模块无条件依赖它）
+
+`src/main.rs` 里的核心件：
+1. **flush 回调**：LVGL 把要刷的区域和颜色交给 `flush()`，里面转成 `Rgb565` 后调 `panel.set_pixels()` 写屏。⚠️ 不要自己调 `lv_disp_flush_ready()`，0.6.2 的 `Display::register` 会自动调。
+2. **draw buffer**：`DrawBuffer<240*40>` = 40 行条带（19.2KB），partial 刷新。
+3. **tick**：主循环里 `delay.delay_millis(16)` + `lvgl::tick_inc(16ms)` 推进 LVGL 时钟（约 60FPS，配合烟花动画）。
+4. **主循环**：每轮 `lvgl::tick_inc(16ms)` + `lvgl::task_handler()`；轮询 BOOT 键边沿（短按切换作品、长按放烟花），每 2 秒读一次 DHT11。
+5. **作品管理**：`WorkManager` 管理 `Work::Fireworks` / `Work::Weather`，`apply_work()` 通过 `LV_OBJ_FLAG_HIDDEN` 隐藏/显示两组控件，底部 mode label 常驻显示当前作品。
+6. **中文字库**：`fonts/font_cn.c`（28px 中文标签）和 `fonts/font_num.c`（48px 数字/℃/%）均由 `lv_font_conv --no-compress` 生成，再由 `build.rs` 用 cc 编成 `libcnfont.a`，`main.rs` 通过 C 辅助函数把字体/颜色/文本应用到控件。
+7. **Canvas 烟花**：上半屏一个 `Canvas`（240×120 RGB565 buffer 从堆分配），`Fireworks` 结构体管理火箭 + 粒子（xorshift PRNG + SIN256 查表，不用 libm），`render_fireworks()` 用 `lv_canvas_set_px_color()` 逐点画，`lv_obj_invalidate()` 触发重绘。
+8. **DHT11 驱动**：`src/dht11.rs` 用 `Flex` 双向引脚实现单总线时序：20ms 起始低电平 → 响应脉冲 → 40bit 数据（高电平 ~10 计数=0，~32 计数=1，阈值 20）→ 校验和。首次读取可能失败，之后每 2 秒稳定更新。
+
+`build_ui()` 里用 `Label::new()` / `Btn::new()` / `Canvas::new()` 建控件，`set_align(Align::Center, x, y)` 定位，`set_size(w, h)` 设大小。字符串用 `cstr_core::CString`。按钮的点击回调用 `btn.on_event(|_, event| ...)` + `matches!(event, Event::Clicked)`。
+
+---
+
+## 7. 项目结构
+
+```
+Cargo.toml              # 依赖（esp-hal / mipidsi / lvgl / lvgl-sys / cty 等）
+rust-toolchain.toml     # 指定 esp 工具链
+.cargo/config.toml      # target / build-std / runner / LVGL 交叉编译环境变量
+build.rs                # 用 cc 编译 fonts/font_cn.c + font_num.c 成 libcnfont.a
+fonts/font_cn.c         # 28px 中文字库（中文标签 + 数字 + ℃/%）
+fonts/font_num.c        # 48px 大号数字字库（温湿度数值）
+src/main.rs             # 主程序：屏幕 + LVGL + flush + tick + 作品管理 + 烟花 + 温湿度 UI
+src/dht11.rs            # DHT11 单总线驱动（GPIO4）
+README.md               # 本文档
+.gitignore              # Git 忽略规则（target/、备份、临时文件等）
+.workbuddy/memory/      # 开发过程记录（排坑笔记）
+```
+
+---
+
+## 8. 关键坑位备忘
+
+1. **GC9A01 反色**：这块模块默认 INVON，mipidsi 默认 `ColorInversion::Normal`，必须显式设 `Inverted`，否则红绿蓝显示为青紫黄。
+2. **引脚映射**：代码里的 GPIO 必须和接线完全一致（见第 1 节），DC/CS/RST 接错会导致屏幕不显示但串口正常。
+3. **app descriptor**：`esp-bootloader-esp-idf` 必须 ≥0.6.0，否则烧录报 `ESP-IDF App Descriptor missing`。
+4. **heap allocator**：`esp_alloc::heap_allocator!` 必须写在 `main()` 函数体内，不能放模块顶层。
+5. **SPI 频率与 buffer**：飞线接触不良时高频率会出细纹；接线正确后 40MHz 稳定。mipidsi scratch buffer 从 512B 提到 4096B 可显著减少 CS 切换次数、提升刷新速度。
+6. **LVGL init**：`unsafe_no_autoinit` 模式下必须先手动 `lvgl::init()`，且 `Display::register` 的回调里**不要**自己调 `lv_disp_flush_ready`（底层会自动调）。
+7. **LVGL 交叉编译环境变量**：`.cargo/config.toml` 里固化了 `CROSS_COMPILE`、`LIBCLANG_PATH`、`BINDGEN_EXTRA_CLANG_ARGS`（给 bindgen 找标准 C 头文件）、`CFLAGS_xtensa_esp32s3_none_elf = "-mlongcalls"`（解决 Xtensa call8 跳转超范围）。这些不能删，否则 LVGL 编译/链接失败。
+8. **LVGL 控件名**：生成的 API 里按钮叫 `Btn`（不是 `Button`）；`set_size`/`set_align` 来自 `Widget` trait，需 `use lvgl::Widget`。
+9. **`cargo` 找不到**：用户级 PATH 已配好但要重开终端生效；见第 2 节的临时救急命令。
+10. **中文字库**：LVGL 内置字体只有 ASCII，中文必须用 `lv_font_conv` 生成子集字库。字体 C 文件不能靠 lvgl-sys 的 `LVGL_FONTS_DIR`（其 build script 的 `PWD` 指向 registry 目录，不可靠），改用项目自己的 `build.rs` + cc 编成独立 `libcnfont.a`。`Font`/`Style` 在 lvgl 0.6.2 里没在 crate 根导出，直接用底层 FFI `lv_obj_set_style_text_font/color` 更简单。
+11. **堆大小**：Canvas buffer（240×150×2=72KB）+ LVGL 48KB 内存 + draw buffer 19KB 都要从 `esp_alloc` 堆出。堆设 256KB 会链接失败（`DRAM0_0` 溢出或段错误），96KB 可编译通过。别盲目加大。
+12. **no_std 无三角函数**：`f32::sin/cos` 在 no_std + Xtensa 下不可用（需要 libm），烟花方向改用 SIN256 定点查表；按钮点击用 `on_event` + `Event::Clicked`，但屏幕无触摸，主要靠 GPIO0 BOOT 键短按/长按。
+13. **DHT11 位宽阈值**：本板上 `delay_micros(1)` 实测约 3µs，0 位高电平约 10 个计数、1 位约 32 个计数，所以判 1 的阈值是 **20**，不是理论上的 45。首次上电第一次读取常失败，之后稳定。
+14. **DHT11 全 0 假成功**：断路/悬空时可能读到 5 字节全 0 且校验和恰好为 0，驱动里已显式过滤 `humidity==0 && temperature==0`。
+
+---
+
+## 9. Git 仓库
+
+项目已执行 `git init`，默认分支为 `master`。`.gitignore` 已忽略：
+
+- `target/`（编译产物）
+- `*.bak` / `*.rs.bk` / `*.tmp` / `*.log`（备份与临时文件）
+- `.vscode/` / `.idea/` / `.DS_Store` / `Thumbs.db`
+
+尚未做首次提交。准备好后执行：
+
+```powershell
+git add .
+git commit -m "Initial: LVGL works on ESP32-S3 with GC9A01 and DHT11"
+```

@@ -1,0 +1,14 @@
+# Rust build artifacts
+/target/
+
+# Backup / temporary files
+*.bak
+*.rs.bk
+*.tmp
+*.log
+
+# Editor / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

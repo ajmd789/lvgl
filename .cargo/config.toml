@@ -1,0 +1,23 @@
+[build]
+target = "xtensa-esp32s3-none-elf"
+
+[target.xtensa-esp32s3-none-elf]
+runner = "espflash flash --monitor"
+rustflags = [
+  "-C", "link-arg=-Wl,-Tlinkall.x",
+  "-C", "link-arg=-nostartfiles",
+]
+
+[env]
+ESP_LOG = "info"
+# LVGL's build script runs bindgen; point clang at the Xtensa sysroot so it
+# can find libc headers (string.h etc). Absolute paths are OK on this machine.
+CROSS_COMPILE = "xtensa-esp32s3-elf-"
+LIBCLANG_PATH = "C:\\Users\\Archimedes\\esp-tools\\llvm\\esp-clang\\lib"
+BINDGEN_EXTRA_CLANG_ARGS = "--sysroot=C:/Users/Archimedes/esp-tools/gcc/xtensa-esp-elf/xtensa-esp-elf -isystem C:/Users/Archimedes/esp-tools/gcc/xtensa-esp-elf/xtensa-esp-elf/include -isystem C:/Users/Archimedes/esp-tools/gcc/xtensa-esp-elf/lib/gcc/xtensa-esp-elf/16.1.0/include"
+# Xtensa call8 has a limited branch range; LVGL's C code calls memmove from
+# far away -> link fails with "dangerous relocation". -mlongcalls fixes it.
+CFLAGS_xtensa_esp32s3_none_elf = "-mlongcalls"
+
+[unstable]
+build-std = ["core", "alloc"]

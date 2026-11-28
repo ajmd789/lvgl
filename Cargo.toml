@@ -1,0 +1,29 @@
+[package]
+name = "gc9a01-esp32s3"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+esp-hal = { version = "1.2.2", features = ["esp32s3", "unstable"] }
+esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32s3"] }
+esp-backtrace = { version = "0.19.0", features = ["esp32s3", "panic-handler", "println"] }
+esp-println = { version = "0.17.0", features = ["esp32s3", "auto"] }
+esp-alloc = "0.10.0"
+
+embedded-hal = "1.0.0"
+embedded-hal-bus = "0.3.0"
+embedded-graphics = "0.8.1"
+mipidsi = "0.10.0"
+
+# LVGL 8.3 bindings: C sources are vendored in lvgl-sys (no network needed).
+# - alloc: let LVGL use our esp-alloc heap
+# - unsafe_no_autoinit: bare-metal, we call lvgl::init() manually
+lvgl = { version = "0.6.2", default-features = false, features = ["alloc", "unsafe_no_autoinit", "use-vendored-config", "embedded_graphics"] }
+lvgl-sys = "0.6.2"
+cty = "0.2"
+critical-section = "1"
+heapless = "0.8"
+cstr_core = { version = "0.2", features = ["alloc"] }
+
+[build-dependencies]
+cc = "1"
