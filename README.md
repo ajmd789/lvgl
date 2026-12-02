@@ -161,7 +161,7 @@ espflash write-bin --chip esp32s3 0x0 target/solstice/solstice-esp32s3-16mb.bin
 
 ### 4.5 中文文字 / 烟花怎么改
 
-- **改中文内容**：改 `src/main.rs` 里对应的 `CString::new(...)`。字库只含生成时列的字符——要加新字，用下面命令重新生成。
+- **改中文内容**：改 `src/ui.rs` 里对应的字符串字面量（如 `"田红悦我爱你"`、`"放烟花"`、`"温度"`）。`CString` 转换已封装在 `src/capi.rs`，UI 层只传 `&str`。字库只含生成时列的字符——要加新字，用下面命令重新生成。
 - **重新生成中文字库（28px，标签用）**：
   ```powershell
   npx -y lv_font_conv@1.5.3 --font "C:/Windows/Fonts/simhei.ttf" --size 28 --bpp 4 `
@@ -204,17 +204,17 @@ lvgl = { version = "0.6.2", default-features = false,
 - `use-vendored-config`：用内置 `lv_conf.h`（16 位色、48KB LVGL 内存、非 custom tick）
 - `embedded_graphics`：绕过 0.6.2 的一个 bug（pointer 模块无条件依赖它）
 
-`src/main.rs` 里的核心件：
-1. **flush 回调**：LVGL 把要刷的区域和颜色交给 `flush()`，里面转成 `Rgb565` 后调 `panel.set_pixels()` 写屏。⚠️ 不要自己调 `lv_disp_flush_ready()`，0.6.2 的 `Display::register` 会自动调。
+核心件（按模块）：
+1. **flush 回调**（`display.rs`）：LVGL 把要刷的区域和颜色交给 `flush()`，里面转成 `Rgb565` 后调 `panel.set_pixels()` 写屏。⚠️ 不要自己调 `lv_disp_flush_ready()`，0.6.2 的 `Display::register` 会自动调。⚠️ SPI 传输**必须在临界区外**：一帧 19.2KB @40MHz 要 ~4ms，关中断会饿死 WiFi/RTOS tick（做法是临界区里 `take()` 出 panel，传完放回）。
 2. **draw buffer**：`DrawBuffer<240*40>` = 40 行条带（19.2KB），partial 刷新。
-3. **tick**：主循环里 `delay.delay_millis(16)` + `lvgl::tick_inc(16ms)` 推进 LVGL 时钟（约 60FPS，配合烟花动画）。
-4. **主循环**：每轮 `lvgl::tick_inc(16ms)` + `lvgl::task_handler()`；轮询 BOOT 键边沿（短按切换作品、长按放烟花），每 2 秒读一次 DHT11。
-5. **作品管理**：`WorkManager` 管理 `Work::Fireworks` / `Work::Weather` / `Work::Solstice`，`apply_work()` 通过 `LV_OBJ_FLAG_HIDDEN` 隐藏/显示各作品的控件；界面上不显示作品名称。
-6. **中文字库**：`fonts/font_cn.c`（28px 中文标签）和 `fonts/font_num.c`（28px 数字/℃/%）均由 `lv_font_conv --no-compress` 生成，再由 `build.rs` 用 cc 编成 `libcnfont.a`，`main.rs` 通过 C 辅助函数把字体/颜色/文本应用到控件。
-7. **Canvas 烟花**：上半屏一个 `Canvas`（240×120 RGB565 buffer 从堆分配），`Fireworks` 结构体管理火箭 + 粒子（xorshift PRNG + SIN256 查表，不用 libm），`render_fireworks()` 用 `lv_canvas_set_px_color()` 逐点画，`lv_obj_invalidate()` 触发重绘。
-8. **DHT11 驱动**：`src/dht11.rs` 用 `Flex` 双向引脚实现单总线时序：20ms 起始低电平 → 响应脉冲 → 40bit 数据（高电平 ~10 计数=0，~32 计数=1，阈值 20）→ 校验和。5 字节帧里的湿度小数 `[1]` 和温度小数 `[3]` 一并解出，作品2保留一位小数，作品3将湿度四舍五入为整数。首次读取可能失败，之后每 2 秒稳定更新。
+3. **tick**：主循环里 `Timer::after(16ms)` + `lvgl::tick_inc(16ms)` 推进 LVGL 时钟（约 60FPS，配合烟花动画）。
+4. **主循环**（`main.rs`）：每轮 `lvgl::tick_inc(16ms)` + `lvgl::task_handler()`；轮询 BOOT 键边沿（短按切换作品、长按放烟花），每 2 秒读一次 DHT11。
+5. **作品管理**（`work.rs` + `ui.rs`）：`WorkManager` 管理 `Work::Fireworks` / `Work::Weather` / `Work::Solstice`，`apply_work()` 通过 `LV_OBJ_FLAG_HIDDEN` 隐藏/显示各作品的控件；界面上不显示作品名称。
+6. **中文字库**：`fonts/font_cn.c`（28px 中文标签）和 `fonts/font_num.c`（28px 数字/℃/%）均由 `lv_font_conv --no-compress` 生成，再由 `build.rs` 用 cc 编成 `libcnfont.a`，通过 `capi.rs` 的 C 辅助函数把字体/颜色/文本应用到控件。
+7. **Canvas 烟花**（`fireworks.rs`）：上半屏一个 `Canvas`（240×120 RGB565 buffer 从堆分配），`Fireworks` 结构体管理火箭 + 粒子（xorshift PRNG + SIN256 查表，不用 libm），`render()` 用 `lv_canvas_set_px_color()` 逐点画，`lv_obj_invalidate()` 触发重绘。渲染前先在短临界区里快照粒子数组，绘制在临界区外做。
+8. **DHT11 驱动**（`dht11.rs`）：`Flex` 双向引脚实现单总线时序：20ms 起始低电平 → 响应脉冲 → 40bit 数据（高电平 ~10 计数=0，~32 计数=1，阈值 20）→ 校验和。**采样段（ACK + 40bit，约 4ms）在临界区内完成**：一个 20µs 的 WiFi ISR 就能把 0 读成 1；4ms/2s 只有 0.2% 占空比。失败按阶段分类返回 `DhtError`（`NoResponse`/`StuckLow`/`Checksum`…），作品3连续失败 3 次（≈6s）才画横杠，避免偶发一次失败就闪成 `---`。
 
-`build_ui()` 里用 `Label::new()` / `Btn::new()` / `Canvas::new()` 建控件，`set_align(Align::Center, x, y)` 定位，`set_size(w, h)` 设大小。字符串用 `cstr_core::CString`。按钮的点击回调用 `btn.on_event(|_, event| ...)` + `matches!(event, Event::Clicked)`。
+`build_ui()`（`ui.rs`）里用 `Label::new()` / `Btn::new()` 建控件，`set_align(Align::Center, x, y)` 定位，`set_size(w, h)` 设大小；所有 `lv_*` 裸调用与 `CString` 都在 `capi.rs` 里。按钮的点击回调用 `btn.on_event(|_, event| ...)` + `matches!(event, Event::Clicked)`。
 
 ---
 
@@ -269,7 +269,15 @@ rust-toolchain.toml     # 指定 esp 工具链
 build.rs                # 用 cc 编译 4 个字库 .c 成 libcnfont.a；注入 BUILD_EPOCH / WiFi 凭据依赖
 fonts/font_cn.c         # 28px 中文字库（中文标签 + 数字 + ℃/%）
 fonts/font_num.c        # 28px 大号数字字库（温湿度数值）
-src/main.rs             # 主程序：屏幕 + LVGL + 作品管理 + 三段式表盘 + P1 WiFi/SNTP 授时任务
+src/main.rs             # 入口：硬件初始化、主循环时序、工作切换调度（250 行）
+src/board.rs            # 引脚/几何常量、rgb565 打包、接线说明
+src/capi.rs             # 唯一的 LVGL/C FFI 边界（所有 unsafe 集中在此）
+src/display.rs          # GC9A01 面板静态 + LVGL flush 回调
+src/clock.rs            # 时间锚点（BUILD_EPOCH/SNTP）、日期换算、1 Hz 刷新
+src/fireworks.rs        # 作品1：粒子模型 + canvas 渲染
+src/ui.rs               # 三个作品的控件树、显示/隐藏、读数上屏
+src/work.rs             # Work 枚举与切换
+src/net.rs              # P1：WiFi STA + DHCP + SNTP 任务
 src/dht11.rs            # DHT11 单总线驱动（GPIO4）
 .env.local              # WiFi 凭据（gitignore，编译期注入）
 fonts/font_date13.c     # 13px 日期星期小字库
@@ -277,11 +285,14 @@ fonts/font_time32.c     # 32px DS-Digital 数码管时钟字库（HH:MM:SS）
 design/solstice/        # 作品3的源图稿、RGB565 像素包和预览图集
 src/solstice.c          # 作品3的 LVGL 图层与动态数字
 preview.html            # 圆屏样式实时预览（默认作品3）
-doc/                    # 技术设计文档（v1.7）
+doc/                    # 技术设计文档 + CODE_CONVENTIONS.md（代码规约）
+scripts/check-size.sh   # 单文件 400 行上限检查
 README.md               # 本文档
 .gitignore              # Git 忽略规则（target/、备份、临时文件等）
 .workbuddy/memory/      # 开发过程记录（排坑笔记）
 ```
+
+**代码规约见 [`doc/CODE_CONVENTIONS.md`](doc/CODE_CONVENTIONS.md)**：单文件 ≤400 行、`unsafe` 只允许出现在 `capi.rs`（FFI）与两处 `Send` 断言、禁止 `static mut`、临界区 ≤500 µs、时序驱动采样段必须关中断。改代码前请先读一遍。
 
 ---
 
