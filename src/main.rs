@@ -49,7 +49,10 @@ use lvgl::{
     Align, Display, DisplayRefresh, DrawBuffer, Event, LvResult, NativeObject, Widget,
 };
 use mipidsi::{
-    interface::SpiInterface, models::GC9A01, options::ColorInversion, Builder,
+    interface::SpiInterface,
+    models::GC9A01,
+    options::{ColorInversion, ColorOrder},
+    Builder,
 };
 
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -61,6 +64,8 @@ esp_bootloader_esp_idf::esp_app_desc!();
 //   DC  -> GPIO10              CS  -> GPIO9
 //   RST -> GPIO18
 // This module needs INVON, otherwise red/green/blue appear as cyan/magenta/yellow.
+// Its panel subpixel order is BGR: without ColorOrder::Bgr, RGB565 red and blue
+// are swapped (warm orange sunrise/count-down digits render as pale blue).
 // BOOT button on GPIO0 is used to launch fireworks (active low).
 // ---------------------------------------------------------------------------
 
@@ -620,6 +625,7 @@ async fn main(spawner: Spawner) -> ! {
         .display_size(SCREEN_W, SCREEN_H)
         .reset_pin(rst)
         .invert_colors(ColorInversion::Inverted)
+        .color_order(ColorOrder::Bgr)
         .init(&mut delay)
         .expect("display init failed");
 

@@ -288,19 +288,20 @@ README.md               # 本文档
 ## 8. 关键坑位备忘
 
 1. **GC9A01 反色**：这块模块默认 INVON，mipidsi 默认 `ColorInversion::Normal`，必须显式设 `Inverted`，否则红绿蓝显示为青紫黄。
-2. **引脚映射**：代码里的 GPIO 必须和接线完全一致（见第 1 节），DC/CS/RST 接错会导致屏幕不显示但串口正常。
-3. **app descriptor**：`esp-bootloader-esp-idf` 必须 ≥0.6.0，否则烧录报 `ESP-IDF App Descriptor missing`。
-4. **heap allocator**：`esp_alloc::heap_allocator!` 必须写在 `main()` 函数体内，不能放模块顶层。
-5. **SPI 频率与 buffer**：飞线接触不良时高频率会出细纹；接线正确后 40MHz 稳定。mipidsi scratch buffer 从 512B 提到 4096B 可显著减少 CS 切换次数、提升刷新速度。
-6. **LVGL init**：`unsafe_no_autoinit` 模式下必须先手动 `lvgl::init()`，且 `Display::register` 的回调里**不要**自己调 `lv_disp_flush_ready`（底层会自动调）。
-7. **LVGL 交叉编译环境变量**：`.cargo/config.toml` 里固化了 `CROSS_COMPILE`、`LIBCLANG_PATH`、`BINDGEN_EXTRA_CLANG_ARGS`（给 bindgen 找标准 C 头文件）、`CFLAGS_xtensa_esp32s3_none_elf = "-mlongcalls"`（解决 Xtensa call8 跳转超范围）。这些不能删，否则 LVGL 编译/链接失败。
-8. **LVGL 控件名**：生成的 API 里按钮叫 `Btn`（不是 `Button`）；`set_size`/`set_align` 来自 `Widget` trait，需 `use lvgl::Widget`。
-9. **`cargo` 找不到**：用户级 PATH 已配好但要重开终端生效；见第 2 节的临时救急命令。
-10. **中文字库**：LVGL 内置字体只有 ASCII，中文必须用 `lv_font_conv` 生成子集字库。字体 C 文件不能靠 lvgl-sys 的 `LVGL_FONTS_DIR`（其 build script 的 `PWD` 指向 registry 目录，不可靠），改用项目自己的 `build.rs` + cc 编成独立 `libcnfont.a`。`Font`/`Style` 在 lvgl 0.6.2 里没在 crate 根导出，直接用底层 FFI `lv_obj_set_style_text_font/color` 更简单。
-11. **堆大小（P1 后已调整）**：Canvas buffer + LVGL 内存 + draw buffer 都从 `esp_alloc` 堆出；单块堆设 256KB 会 `DRAM0_0` 溢出。现在用 `esp-alloc 0.11` 的**多区域堆**：`heap_allocator!(size: 112KB)`（dram_seg）+ `heap_allocator!(#[ram(reclaimed)] size: 64KB)`（dram2_seg，2nd-stage bootloader 释放后本来闲置）= 176KB。实测 `.bss 178,512B`、栈仍余 97,048B，链接通过。别盲目加大常规堆。
-12. **no_std 无三角函数**：`f32::sin/cos` 在 no_std + Xtensa 下不可用（需要 libm），烟花方向改用 SIN256 定点查表；按钮点击用 `on_event` + `Event::Clicked`，但屏幕无触摸，主要靠 GPIO0 BOOT 键短按/长按。
-13. **DHT11 位宽阈值**：本板上 `delay_micros(1)` 实测约 3µs，0 位高电平约 10 个计数、1 位约 32 个计数，所以判 1 的阈值是 **20**，不是理论上的 45。首次上电第一次读取常失败，之后稳定。
-14. **DHT11 全 0 假成功**：断路/悬空时可能读到 5 字节全 0 且校验和恰好为 0，驱动里已显式过滤 `humidity==0 && temperature==0`。
+2. **GC9A01 红蓝顺序**：这块模块的面板实际是 BGR 子像素顺序，mipidsi 默认 `ColorOrder::Rgb`，必须显式设 `ColorOrder::Bgr`；否则作品3的橙色落日/七段数字/RH 薄荷绿会全部按红蓝互换显示（橙→浅蓝、薄荷→黄绿），预览页与实屏颜色对不上。
+3. **引脚映射**：代码里的 GPIO 必须和接线完全一致（见第 1 节），DC/CS/RST 接错会导致屏幕不显示但串口正常。
+4. **app descriptor**：`esp-bootloader-esp-idf` 必须 ≥0.6.0，否则烧录报 `ESP-IDF App Descriptor missing`。
+5. **heap allocator**：`esp_alloc::heap_allocator!` 必须写在 `main()` 函数体内，不能放模块顶层。
+6. **SPI 频率与 buffer**：飞线接触不良时高频率会出细纹；接线正确后 40MHz 稳定。mipidsi scratch buffer 从 512B 提到 4096B 可显著减少 CS 切换次数、提升刷新速度。
+7. **LVGL init**：`unsafe_no_autoinit` 模式下必须先手动 `lvgl::init()`，且 `Display::register` 的回调里**不要**自己调 `lv_disp_flush_ready`（底层会自动调）。
+8. **LVGL 交叉编译环境变量**：`.cargo/config.toml` 里固化了 `CROSS_COMPILE`、`LIBCLANG_PATH`、`BINDGEN_EXTRA_CLANG_ARGS`（给 bindgen 找标准 C 头文件）、`CFLAGS_xtensa_esp32s3_none_elf = "-mlongcalls"`（解决 Xtensa call8 跳转超范围）。这些不能删，否则 LVGL 编译/链接失败。
+9. **LVGL 控件名**：生成的 API 里按钮叫 `Btn`（不是 `Button`）；`set_size`/`set_align` 来自 `Widget` trait，需 `use lvgl::Widget`。
+10. **`cargo` 找不到**：用户级 PATH 已配好但要重开终端生效；见第 2 节的临时救急命令。
+11. **中文字库**：LVGL 内置字体只有 ASCII，中文必须用 `lv_font_conv` 生成子集字库。字体 C 文件不能靠 lvgl-sys 的 `LVGL_FONTS_DIR`（其 build script 的 `PWD` 指向 registry 目录，不可靠），改用项目自己的 `build.rs` + cc 编成独立 `libcnfont.a`。`Font`/`Style` 在 lvgl 0.6.2 里没在 crate 根导出，直接用底层 FFI `lv_obj_set_style_text_font/color` 更简单。
+12. **堆大小（P1 后已调整）**：Canvas buffer + LVGL 内存 + draw buffer 都从 `esp_alloc` 堆出；单块堆设 256KB 会 `DRAM0_0` 溢出。现在用 `esp-alloc 0.11` 的**多区域堆**：`heap_allocator!(size: 112KB)`（dram_seg）+ `heap_allocator!(#[ram(reclaimed)] size: 64KB)`（dram2_seg，2nd-stage bootloader 释放后本来闲置）= 176KB。实测 `.bss 178,512B`、栈仍余 97,048B，链接通过。别盲目加大常规堆。
+13. **no_std 无三角函数**：`f32::sin/cos` 在 no_std + Xtensa 下不可用（需要 libm），烟花方向改用 SIN256 定点查表；按钮点击用 `on_event` + `Event::Clicked`，但屏幕无触摸，主要靠 GPIO0 BOOT 键短按/长按。
+14. **DHT11 位宽阈值**：本板上 `delay_micros(1)` 实测约 3µs，0 位高电平约 10 个计数、1 位约 32 个计数，所以判 1 的阈值是 **20**，不是理论上的 45。首次上电第一次读取常失败，之后稳定。
+15. **DHT11 全 0 假成功**：断路/悬空时可能读到 5 字节全 0 且校验和恰好为 0，驱动里已显式过滤 `humidity==0 && temperature==0`。
 
 ---
 
