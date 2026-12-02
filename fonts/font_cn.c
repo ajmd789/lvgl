@@ -1423,6 +1423,8 @@ lv_font_t lv_font_cn = {
  *-------------------------------------------------------------------------*/
 
 extern const lv_font_t lv_font_num28;
+extern const lv_font_t lv_font_date13;
+extern const lv_font_t lv_font_time32;
 
 void cnfont_install(void) {
     lv_obj_set_style_text_font(lv_scr_act(), &lv_font_cn, 0);
@@ -1456,6 +1458,48 @@ void cnfont_set_bg(void *obj, uint16_t rgb565) {
     c.full = rgb565;
     lv_obj_set_style_bg_color(o, c, 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_invalidate(o);
+}
+
+/* --- v1.4: 13px date/weekday font and 24px clock font -------------------
+ * lv_font_time32 is generated from DS-Digital (7-segment style) at 32px since
+ * 2026-12-01; temperature/humidity still use lv_font_num28 (simhei). */
+
+void cnfont_date_setup(void *obj, const char *utf8, uint16_t rgb565) {
+    lv_obj_t *o = (lv_obj_t *)obj;
+    lv_color_t c;
+    c.full = rgb565;
+    lv_obj_set_style_text_font(o, &lv_font_date13, 0);
+    lv_obj_set_style_text_color(o, c, 0);
+    lv_obj_set_style_text_align(o, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(o, LV_LABEL_LONG_CLIP);
+    lv_label_set_text(o, utf8);
+    lv_obj_invalidate(o);
+}
+
+void cnfont_time_setup(void *obj, const char *utf8, uint16_t rgb565) {
+    lv_obj_t *o = (lv_obj_t *)obj;
+    lv_color_t c;
+    c.full = rgb565;
+    lv_obj_set_style_text_font(o, &lv_font_time32, 0);
+    lv_obj_set_style_text_color(o, c, 0);
+    lv_obj_set_style_text_align(o, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(o, LV_LABEL_LONG_CLIP);
+    lv_label_set_text(o, utf8);
+    lv_obj_invalidate(o);
+}
+
+/* Update only the text of an existing label (cheap 1Hz refresh). */
+void cnfont_set_text(void *obj, const char *utf8) {
+    lv_obj_t *o = (lv_obj_t *)obj;
+    lv_label_set_text(o, utf8);
+    lv_obj_invalidate(o);
+}
+
+/* Blink the two colon labels by toggling text opacity (0..255). */
+void cnfont_set_opa(void *obj, uint8_t opa) {
+    lv_obj_t *o = (lv_obj_t *)obj;
+    lv_obj_set_style_text_opa(o, (lv_opa_t)opa, 0);
     lv_obj_invalidate(o);
 }
 

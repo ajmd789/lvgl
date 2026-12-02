@@ -1,6 +1,6 @@
 # ESP32-S3 + GC9A01 圆屏 · Rust 点屏 / LVGL 工程
 
-用 Rust（`esp-hal`）在 ESP32-S3 上驱动 1.28 寸圆形 GC9A01 屏（240×240，RGB565，SPI），并接入 LVGL。当前包含两个可切换的作品：作品1「烟花」、作品2「DHT11 温湿度监测站」。
+用 Rust（`esp-hal`）在 ESP32-S3 上驱动 1.28 寸圆形 GC9A01 屏（240×240，RGB565，SPI），并接入 LVGL。默认启动作品3「落日频段」，短按 BOOT 可依次切换到作品1「烟花」、作品2「DHT11 温湿度监测站」，再回到作品3。
 
 ---
 
@@ -22,7 +22,7 @@
 
 屏幕丝印顺序（照片转正后从左到右）是 `CS / DC / RST / SDA / SCL / GND / VCC`，**不是** `RST / DC / CS / ...`，接线时按丝印文字认，别按位置猜。
 
-DHT11 温湿度传感器（作品2）：
+DHT11 温湿度传感器（作品2、作品3）：
 
 | DHT11 引脚 | ESP32-S3 引脚 | 备注 |
 |---|---|---|
@@ -127,20 +127,29 @@ display initialized; flashing red/green/blue
 - ❌ 显示青 / 紫 / 黄（红绿蓝的反色）→ 屏幕 INVON 状态不匹配，代码里 `Builder` 需保留 `.invert_colors(ColorInversion::Inverted)`。
 - ⚠️ 能看到一条线从上到下扫描 → GC9A01 是边写 RAM 边显示、无双缓冲，属正常现象；提 SPI 频率可减轻，真正的整体切换要靠 LVGL 局部刷新。
 
-### 4.4 两个作品 / LVGL 验证
+### 4.4 三个作品与圆屏预览
 
 **作品1（烟花）**：中文 **"田红悦我爱你"** + 黄色按钮 **"放烟花"**，上半屏放烟花。
-**作品2（温湿度）**：黑色屏幕底色 + 深色圆角面板（青色描边），中文 **"实时监测 / 温度 / 湿度"**（绿色标签 `#00FF4C`）+ 28px 大号数字（青色温度 `#40E0FF`、粉色湿度 `#FF60C0`），温湿度都显示到小数点后一位，例如 `26.5℃` / `40.7%`。两列中心 ±54px、数字 Y=29、标签 Y=-22、标题 Y=-65。作品1 则保持白色底色 + 深色画布。屏幕上不显示"作品一 / 作品二"字样，切换靠 BOOT 键手感。
+**作品2（温湿度）** 显示日期、双列温湿度和时分秒。
+**作品3（落日频段）** 使用落日山景、七段温度、北京时间、整数相对湿度、日期与星期。首次采样及读取失败时显示短横线，成功后恢复读数。打开根目录的 `preview.html` 即可离线查看，选择「1:1」可按 240 个浏览器像素核对布局。
+
+作品3的底图、数字及小字由 `design/solstice/draw.py` 生成。固件从 Flash 读取 RGB565 图块，网页从同一套量化后的像素绘制。修改图稿后，在装有 Pillow 以及脚本所列 macOS 字体的环境运行 `python3 design/solstice/draw.py`，再构建固件。常规构建直接使用仓库内的素材。
+
+本次准备的 16 MB ESP32-S3 合并镜像位于 `target/solstice/solstice-esp32s3-16mb.bin`，写入起始地址为 `0x0`。在项目目录可用以下命令烧录：
+
+```bash
+espflash write-bin --chip esp32s3 0x0 target/solstice/solstice-esp32s3-16mb.bin
+```
 
 操作方式（屏幕无触摸，全部用 BOOT 键 GPIO0）：
 
-- **短按 BOOT**（< 1 秒）：作品1 ↔ 作品2 切换
-- **长按 BOOT**（≥ 1 秒）：在作品1里发射烟花（作品2里长按无效）
+- **短按 BOOT**（< 1 秒）：作品3 → 作品1 → 作品2 → 作品3 循环切换
+- **长按 BOOT**（≥ 1 秒）：在作品1里发射烟花（其他作品只响应短按切换）
 - 屏幕按钮的 `Event::Clicked` 回调仍保留，但无触摸时实际用不到
 
 验证方式：
 
-- ✅ 短按 BOOT 能在烟花页和温湿度页之间切换 → 作品管理状态机正常（画面上没有"作品"字样）
+- ✅ 短按 BOOT 能循环显示三个作品 → 作品管理状态机正常（画面上没有"作品"字样）
 - ✅ 作品2显示类似 `26.5℃` / `40.7%` → DHT11 + 大字库全线打通
 - ✅ 串口每 2 秒打印 `DHT11: temperature=26.5C humidity=40.7%` → 传感器读数正常
 - ❌ 串口一直 `DHT11: read failed` → 检查 GPIO4 接线、共地；长线加 4.7kΩ 上拉
@@ -148,7 +157,7 @@ display initialized; flashing red/green/blue
 - ❌ 屏幕还是红绿蓝 → 烧录的是旧固件，重新烧
 - ❌ 屏幕全黑但串口有 `LVGL UI ready` → flush 回调有问题，检查颜色转换/区域坐标
 - ❌ 编译期报链接错误 `dangerous relocation: call8 ... memmove` → `.cargo/config.toml` 里的 `CFLAGS_xtensa_esp32s3_none_elf = "-mlongcalls"` 丢了，补回去
-- ❌ 链接报 `region DRAM0_0 overflowed` / 段溢出 → 堆太大，把 `heap_allocator!(size: ...)` 调小（当前 96KB）
+- ❌ 链接报 `region DRAM0_0 overflowed` / 段溢出 → 堆太大，把 `heap_allocator!(size: ...)` 调小（P1 后为 112KB + 64KB reclaimed）
 
 ### 4.5 中文文字 / 烟花怎么改
 
@@ -166,10 +175,17 @@ display initialized; flashing red/green/blue
     --no-compress --format lvgl --symbols "0123456789℃%.-:" `
     --lv-font-name lv_font_num28 -o fonts/font_num.c
   ```
+- **重新生成 DS-Digital 时钟字库（32px，仅底部 HH:MM:SS 用）**：
+  ```bash
+  npx -y lv_font_conv@1.5.3 --font "/path/to/DS-Digital.TTF" --size 32 --bpp 4 \
+    --no-compress --format lvgl --symbols "0123456789:-" \
+    --lv-font-name lv_font_time32 -o fonts/font_time32.c
+  ```
+  ⚠️ 改字号需同步改 `build.rs` 的字体路径、`font_cn.c` 的 `extern` 与 `cnfont_time_setup()` 里的字体指针；DS-Digital 没有 `℃` / `°` 字形，所以温湿度数值仍用 `font_num.c`（simhei）。旧的 `fonts/font_time24.c` 已不再编译，仅作备份。
 
   ⚠️ **必须加 `--no-compress`**：默认生成的字库是 RLE 压缩格式（`.bitmap_format = 1`），而本项目 LVGL 配置里 `LV_USE_FONT_COMPRESSED = 0`，会导致字形描述符能排版、但取不到位图，表现就是**汉字完全不显示**。生成后请把 C 辅助函数块（`cnfont_install` / `cnfont_label_setup` / `cnfont_num_setup` / `cnfont_set_bg`）重新接回 `font_cn.c` 末尾的 `#endif` 之前（可用 `fonts/font_cn.c.bak` 复制）。
   然后 `cargo build --release` 会自动通过 `build.rs` 重新编译两个字库。
-- **可视化调样式（不用反复烧录）**：用浏览器打开项目根目录的 `preview.html`，它模拟 240×240 圆形屏，两个 Tab 对应作品1/作品2，拖滑块即可预览字号、位置、配色；点"导出当前参数"拿到数值后告诉我，我同步进固件。注意浏览器字体与 LVGL 字库度量略有差异，最终以实物为准。
+- **可视化调样式（不用反复烧录）**：用浏览器打开项目根目录的 `preview.html`，它模拟 240×240 圆形屏，作品3默认打开，支持模拟读数和离线状态。切到作品1或作品2后，拖滑块即可预览字号、位置、配色；点"导出当前参数"拿到数值后告诉我，我同步进固件。注意浏览器字体与 LVGL 字库度量略有差异，最终以实物为准。
 - **改烟花参数**：`Fireworks::explode()` 里的 `palette` 改配色，`speed`/`life` 改速度和持续时间；`main()` 循环里的 `delay.delay_millis(16)` 改帧率。
 
 ---
@@ -193,14 +209,56 @@ lvgl = { version = "0.6.2", default-features = false,
 2. **draw buffer**：`DrawBuffer<240*40>` = 40 行条带（19.2KB），partial 刷新。
 3. **tick**：主循环里 `delay.delay_millis(16)` + `lvgl::tick_inc(16ms)` 推进 LVGL 时钟（约 60FPS，配合烟花动画）。
 4. **主循环**：每轮 `lvgl::tick_inc(16ms)` + `lvgl::task_handler()`；轮询 BOOT 键边沿（短按切换作品、长按放烟花），每 2 秒读一次 DHT11。
-5. **作品管理**：`WorkManager` 管理 `Work::Fireworks` / `Work::Weather`，`apply_work()` 通过 `LV_OBJ_FLAG_HIDDEN` 隐藏/显示两组控件；界面上不显示作品名称。
+5. **作品管理**：`WorkManager` 管理 `Work::Fireworks` / `Work::Weather` / `Work::Solstice`，`apply_work()` 通过 `LV_OBJ_FLAG_HIDDEN` 隐藏/显示各作品的控件；界面上不显示作品名称。
 6. **中文字库**：`fonts/font_cn.c`（28px 中文标签）和 `fonts/font_num.c`（28px 数字/℃/%）均由 `lv_font_conv --no-compress` 生成，再由 `build.rs` 用 cc 编成 `libcnfont.a`，`main.rs` 通过 C 辅助函数把字体/颜色/文本应用到控件。
 7. **Canvas 烟花**：上半屏一个 `Canvas`（240×120 RGB565 buffer 从堆分配），`Fireworks` 结构体管理火箭 + 粒子（xorshift PRNG + SIN256 查表，不用 libm），`render_fireworks()` 用 `lv_canvas_set_px_color()` 逐点画，`lv_obj_invalidate()` 触发重绘。
-8. **DHT11 驱动**：`src/dht11.rs` 用 `Flex` 双向引脚实现单总线时序：20ms 起始低电平 → 响应脉冲 → 40bit 数据（高电平 ~10 计数=0，~32 计数=1，阈值 20）→ 校验和。5 字节帧里的湿度小数 `[1]` 和温度小数 `[3]` 一并解出，UI 上固定显示一位小数。首次读取可能失败，之后每 2 秒稳定更新。
+8. **DHT11 驱动**：`src/dht11.rs` 用 `Flex` 双向引脚实现单总线时序：20ms 起始低电平 → 响应脉冲 → 40bit 数据（高电平 ~10 计数=0，~32 计数=1，阈值 20）→ 校验和。5 字节帧里的湿度小数 `[1]` 和温度小数 `[3]` 一并解出，作品2保留一位小数，作品3将湿度四舍五入为整数。首次读取可能失败，之后每 2 秒稳定更新。
 
 `build_ui()` 里用 `Label::new()` / `Btn::new()` / `Canvas::new()` 建控件，`set_align(Align::Center, x, y)` 定位，`set_size(w, h)` 设大小。字符串用 `cstr_core::CString`。按钮的点击回调用 `btn.on_event(|_, event| ...)` + `matches!(event, Event::Clicked)`。
 
 ---
+
+## 6. P1：WiFi + SNTP 授时（2026-12-01 实测通过）
+
+开机后自动连 2.4GHz WiFi → DHCP → UDP 123 取 UTC → `+8h` 显示北京时间；**断电再上电也会重新授时**，不再退回编译时刻。显示层（三段式表盘）与 P0 完全一致。
+
+**依赖组合**：`esp-hal 1.2.3` + `esp-radio 1.0.0-beta.1` + `esp-rtos 0.4.0` + `embassy-net 0.9` + `embassy-executor 0.10` + `esp-alloc 0.11`。
+旧的 `esp-wifi 0.15.x` **不能**用在 esp-hal 1.2.x（它依赖已被移除的 `esp-hal/__esp_wifi_builtin_scheduler` 特性），别再往回切。
+
+**凭据**：仓库根目录 `.env.local`（已 gitignore、权限 600）：
+```
+WIFI_SSID=你的2.4G名称
+WIFI_PASS=你的密码
+```
+编译时必须**显式注入**，否则 `option_env!` 拿到空值，固件会打印 `P1: no WiFi credentials compiled in -> BUILD_EPOCH fallback` 并退回 P0 时钟；`build.rs` 也会输出 `cargo:warning` 提醒。凭据以明文编进固件镜像，别把镜像外传。
+
+**编译 / 烧录（macOS）**：
+```bash
+# 1) 工具链环境变量（.cargo/config.toml 里还是 Windows 路径，用 shell 覆盖）
+export ESP="$HOME/.rustup/toolchains/esp"
+export GCC="$ESP/xtensa-esp-elf/esp-16.1.0_20260609/xtensa-esp-elf"
+export CLANG="$ESP/xtensa-esp32-elf-clang/esp-21.1.3_20260408/esp-clang"
+export PATH="$GCC/bin:$PATH"
+export LIBCLANG_PATH="$CLANG/lib"
+export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$GCC -isystem $GCC/xtensa-esp-elf/include -isystem $GCC/lib/gcc/xtensa-esp-elf/16.1.0/include"
+export CROSS_COMPILE=xtensa-esp32s3-elf-
+
+# 2) 注入凭据后编译、烧录
+set -a; source .env.local; set +a
+cargo build --release
+espflash flash --port /dev/cu.usbmodem101 --after hard-reset \
+  target/xtensa-esp32s3-none-elf/release/gc9a01-esp32s3
+```
+
+**串口验收关键字**（软复位后约 10~20 秒出现）：
+```
+P1: WiFi + SNTP tasks started (credentials injected at build time)
+P1: WiFi connected ConnectedInfo { ssid: "OU2G", channel: 11, authmode: Wpa2Personal, ... }
+P1: DHCP address Cidr { address: 192.168.0.107, prefix_len: 24 }
+P1: SNTP ok UTC=... local=12.01 09:09:36 周二
+```
+
+**实现要点**：`esp_rtos::start()` 必须在 radio 初始化前调用；`main` 改成 `#[esp_hal::main] async fn main(spawner: Spawner)`，主循环把 `delay_millis(16)` 换成 `Timer::after(16ms).await`（协作式，否则网络任务被饿死）。NTP 用硬编码 IP（`203.107.6.88` / `119.28.183.184`）省掉 DNS，手写 48 字节 SNTPv4；成功后写 `UTC_ANCHOR = utc - 单调 uptime`（Xtensa 无 64 位原子，用 `critical_section::Mutex<RefCell<u64>>`）。30 分钟重同步、失败 30s 重试、断网保持本地走时。开机到首次授时之间约 10~20 秒显示 `BUILD_EPOCH` 兜底时间。
 
 ## 7. 项目结构
 
@@ -208,11 +266,18 @@ lvgl = { version = "0.6.2", default-features = false,
 Cargo.toml              # 依赖（esp-hal / mipidsi / lvgl / lvgl-sys / cty 等）
 rust-toolchain.toml     # 指定 esp 工具链
 .cargo/config.toml      # target / build-std / runner / LVGL 交叉编译环境变量
-build.rs                # 用 cc 编译 fonts/font_cn.c + font_num.c 成 libcnfont.a
+build.rs                # 用 cc 编译 4 个字库 .c 成 libcnfont.a；注入 BUILD_EPOCH / WiFi 凭据依赖
 fonts/font_cn.c         # 28px 中文字库（中文标签 + 数字 + ℃/%）
 fonts/font_num.c        # 28px 大号数字字库（温湿度数值）
-src/main.rs             # 主程序：屏幕 + LVGL + flush + tick + 作品管理 + 烟花 + 温湿度 UI
+src/main.rs             # 主程序：屏幕 + LVGL + 作品管理 + 三段式表盘 + P1 WiFi/SNTP 授时任务
 src/dht11.rs            # DHT11 单总线驱动（GPIO4）
+.env.local              # WiFi 凭据（gitignore，编译期注入）
+fonts/font_date13.c     # 13px 日期星期小字库
+fonts/font_time32.c     # 32px DS-Digital 数码管时钟字库（HH:MM:SS）
+design/solstice/        # 作品3的源图稿、RGB565 像素包和预览图集
+src/solstice.c          # 作品3的 LVGL 图层与动态数字
+preview.html            # 圆屏样式实时预览（默认作品3）
+doc/                    # 技术设计文档（v1.7）
 README.md               # 本文档
 .gitignore              # Git 忽略规则（target/、备份、临时文件等）
 .workbuddy/memory/      # 开发过程记录（排坑笔记）
@@ -232,7 +297,7 @@ README.md               # 本文档
 8. **LVGL 控件名**：生成的 API 里按钮叫 `Btn`（不是 `Button`）；`set_size`/`set_align` 来自 `Widget` trait，需 `use lvgl::Widget`。
 9. **`cargo` 找不到**：用户级 PATH 已配好但要重开终端生效；见第 2 节的临时救急命令。
 10. **中文字库**：LVGL 内置字体只有 ASCII，中文必须用 `lv_font_conv` 生成子集字库。字体 C 文件不能靠 lvgl-sys 的 `LVGL_FONTS_DIR`（其 build script 的 `PWD` 指向 registry 目录，不可靠），改用项目自己的 `build.rs` + cc 编成独立 `libcnfont.a`。`Font`/`Style` 在 lvgl 0.6.2 里没在 crate 根导出，直接用底层 FFI `lv_obj_set_style_text_font/color` 更简单。
-11. **堆大小**：Canvas buffer（240×150×2=72KB）+ LVGL 48KB 内存 + draw buffer 19KB 都要从 `esp_alloc` 堆出。堆设 256KB 会链接失败（`DRAM0_0` 溢出或段错误），96KB 可编译通过。别盲目加大。
+11. **堆大小（P1 后已调整）**：Canvas buffer + LVGL 内存 + draw buffer 都从 `esp_alloc` 堆出；单块堆设 256KB 会 `DRAM0_0` 溢出。现在用 `esp-alloc 0.11` 的**多区域堆**：`heap_allocator!(size: 112KB)`（dram_seg）+ `heap_allocator!(#[ram(reclaimed)] size: 64KB)`（dram2_seg，2nd-stage bootloader 释放后本来闲置）= 176KB。实测 `.bss 178,512B`、栈仍余 97,048B，链接通过。别盲目加大常规堆。
 12. **no_std 无三角函数**：`f32::sin/cos` 在 no_std + Xtensa 下不可用（需要 libm），烟花方向改用 SIN256 定点查表；按钮点击用 `on_event` + `Event::Clicked`，但屏幕无触摸，主要靠 GPIO0 BOOT 键短按/长按。
 13. **DHT11 位宽阈值**：本板上 `delay_micros(1)` 实测约 3µs，0 位高电平约 10 个计数、1 位约 32 个计数，所以判 1 的阈值是 **20**，不是理论上的 45。首次上电第一次读取常失败，之后稳定。
 14. **DHT11 全 0 假成功**：断路/悬空时可能读到 5 字节全 0 且校验和恰好为 0，驱动里已显式过滤 `humidity==0 && temperature==0`。

@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>作品2 默认启动 + 日期 / 走秒时间表盘 · 技术设计文档 v1.7</title>
+<style>
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", -apple-system, "Segoe UI", sans-serif;
+         background: #0e1420; color: #e8eef8; line-height: 1.75; font-size: 14px; }
+  a { color: #40d8ff; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .layout { display: flex; max-width: 1440px; margin: 0 auto; }
+  /* ---- 左侧目录：沿用 preview.html 的深蓝面板风格 ---- */
+  .side { width: 250px; flex: 0 0 250px; background: #151d2e; border-right: 1px solid #28334a;
+          padding: 22px 16px 60px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  .side h1 { font-size: 16px; color: #7fe3ff; margin: 0 0 4px; line-height: 1.45; }
+  .side .meta { font-size: 11px; color: #8a97ad; line-height: 1.7; margin-bottom: 16px; }
+  .side .toc { font-size: 12px; }
+  .side .toc a { display: block; padding: 4px 8px; border-radius: 5px; color: #b9c5d8; }
+  .side .toc a:hover { background: #1b263b; color: #7fe3ff; text-decoration: none; }
+  .side .toc .sub { padding-left: 22px; font-size: 11.5px; color: #8a97ad; }
+  .side .legend { margin-top: 20px; padding-top: 14px; border-top: 1px solid #28334a; font-size: 11px; color: #8a97ad; }
+  .side .legend b { color: #ffd166; font-weight: 500; }
+  /* ---- 主体 ---- */
+  .main { flex: 1; min-width: 0; padding: 30px 40px 100px; }
+  .hero { border: 1px solid #28334a; border-radius: 12px; background: linear-gradient(135deg, #151d2e, #101a2c);
+          padding: 22px 26px; margin-bottom: 26px; }
+  .hero h2 { margin: 0 0 8px; font-size: 24px; color: #e8eef8; }
+  .hero p { margin: 0; color: #a9b7cc; font-size: 13px; }
+  .tags { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .tag { font-size: 11px; padding: 2px 10px; border-radius: 999px; border: 1px solid #33405a;
+         background: #1b263b; color: #aab7cc; }
+  .tag.cyan { border-color: #40d8ff; color: #7fe3ff; }
+  .tag.green { border-color: #46d6b0; color: #9fe8c8; }
+  .tag.amber { border-color: #e8b34a; color: #ffd166; }
+  h2.sec { font-size: 19px; color: #7fe3ff; margin: 42px 0 14px; padding-bottom: 8px; border-bottom: 1px solid #28334a; }
+  h3 { font-size: 15px; color: #6fd3ff; margin: 26px 0 10px; letter-spacing: .3px; }
+  h4 { font-size: 13.5px; color: #ffd166; margin: 18px 0 8px; }
+  p { margin: 8px 0; }
+  ul, ol { padding-left: 22px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0 18px; font-size: 12.5px; }
+  th, td { border: 1px solid #28334a; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #1b263b; color: #7fe3ff; font-weight: 600; }
+  td { background: #121a29; }
+  tr:nth-child(even) td { background: #151d2e; }
+  code { font-family: "SF Mono", Consolas, "Liberation Mono", monospace; font-size: 12px;
+         background: #0b111c; border: 1px solid #28334a; border-radius: 4px; padding: 1px 5px; color: #9fe8c8; }
+  pre { background: #0b111c; border: 1px solid #33405a; border-radius: 8px; padding: 14px 16px;
+        overflow-x: auto; font-size: 12px; line-height: 1.6; margin: 12px 0 18px; }
+  pre code { background: none; border: none; padding: 0; color: #cfe4f5; font-size: 12px; }
+  pre .cm { color: #6f829e; }
+  pre .kw { color: #7fe3ff; }
+  pre .st { color: #ffd166; }
+  pre .fn { color: #9fe8c8; }
+  .card { border: 1px solid #28334a; border-radius: 10px; background: #151d2e; padding: 16px 18px; margin: 14px 0; }
+  .note { border-left: 3px solid #40d8ff; background: #122233; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .warn { border-left: 3px solid #ffd166; background: #2a2416; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .risk { border-left: 3px solid #ff60c0; background: #2a1626; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .k { color: #ffd166; font-variant-numeric: tabular-nums; }
+  .cy { color: #40e0ff; } .gr { color: #00ff4c; } .pk { color: #ff60c0; }
+  .small { font-size: 12px; color: #8a97ad; }
+  /* ---- 圆屏表盘预览：直接复用 preview.html 的样式体系 ---- */
+  .dialbox { display: flex; gap: 26px; align-items: center; flex-wrap: wrap; }
+  .screen { width: 240px; height: 240px; border-radius: 50%; overflow: hidden; position: relative;
+            background: #000; box-shadow: 0 0 0 10px #1a2335, 0 0 40px #0008; flex: 0 0 240px; }
+  .panel2 { position: absolute; left: 10px; top: 25px; width: 220px; height: 170px; border-radius: 18px;
+            background: #101838; box-shadow: inset 0 0 0 2px #40e0ff; }
+  .wtitle { position: absolute; left: 0; width: 220px; text-align: center; white-space: nowrap; }
+  .clabel, .cvalue { position: absolute; width: 110px; text-align: center; white-space: nowrap; }
+  .cvalue { font-weight: bold; }
+  .sync-dot { position: absolute; right: 22px; top: 22px; width: 8px; height: 8px; border-radius: 50%;
+              background: #00ff4c; box-shadow: 0 0 8px #00ff4c; }
+  .sync-dot.off { background: #ffd166; box-shadow: 0 0 8px #ffd166; }
+  .btn { padding: 7px 14px; border: 1px solid #33405a; background: #1b263b; color: #aab7cc;
+         border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .btn:hover { border-color: #40d8ff; color: #7fe3ff; }
+  .flow { width: 100%; max-width: 880px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 1100px) { .side { display: none; } .main { padding: 24px 20px 80px; } .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <h1>作品2 默认启动<br>+ 日期 / 走秒时间表盘</h1>
+    <div class="meta">
+      技术设计文档 · v1.7<br>
+      2026-11-30 · 状态：关键决策已确认<br>
+      <b>显示方案已定稿（见下方 v1.4 变更块）</b><br>
+      Mac 编译 / 烧录链路已打通<br>
+      项目：ESP32-S3 / GC9A01 / LVGL 8.3
+    </div>
+    <div class="toc">
+      <a href="#s0">0. 一页结论</a>
+      <a href="#s1">1. 现状盘点</a>
+      <a href="#s2">2. 需求与验收口径</a>
+      <a href="#s3">3. 样式基线（表盘 HTML）</a>
+      <a href="#s4">4. 总体架构</a>
+      <a href="#s5">5. 时间源方案选型</a>
+      <a href="#s6">6. 详细设计</a>
+      <a class="sub" href="#s61">6.1 TimeService</a>
+      <a class="sub" href="#s62">6.2 NTP 与北京时间换算</a>
+      <a class="sub" href="#s63">6.3 同步状态机</a>
+      <a class="sub" href="#s64">6.4 开机默认作品2</a>
+      <a class="sub" href="#s65">6.5 表盘时钟 UI（原方案）</a>
+      <a class="sub" href="#s66">6.6 主循环改造</a>
+      <a href="#s7">7. 代码改动清单</a>
+      <a href="#s8">8. preview.html 同步（v1.4 已实施）</a>
+      <a href="#s9">9. 验证与验收</a>
+      <a href="#s10">10. 风险与坑位</a>
+      <a href="#s11">11. 实施计划</a>
+      <a href="#s12">12. 已确认事项与剩余问题</a>
+      <a href="#s13">13. Mac 编译烧录迁移 + WiFi 凭据</a>
+      <a href="#apx">附录 A / B / C / D</a>
+    </div>
+    <div class="legend">
+      样式基线：<b>preview.html</b><br>
+      圆屏 240×240 · 黑底 · 青色描边<br>
+      本文所有配色 / 坐标均与之对齐
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="hero">
+      <h2>作品2 默认启动 + 顶部极简日期 / 底部走秒时间 技术设计</h2>
+      <p>在现有「作品1 烟花 / 作品2 DHT11 温湿度监测站」基础上，把开机首屏改为作品2，并把作品2 顶部标题「实时监测」替换为顶部极简日期「11.30 周一」，并在面板下方新增时分秒时间、冒号每秒闪烁（v1.4）；UI 样式沿用已有圆屏表盘 HTML 的参数体系。本文覆盖方案选型、代码级改动、验证与分期实施。</p>
+      <div class="tags">
+        <span class="tag cyan">P0 · 开机默认态</span>
+        <span class="tag cyan">P0 · 顶部极简日期</span>
+        <span class="tag cyan">P0 · 底部时分秒 + 冒号闪烁</span>
+        <span class="tag green">P1 · WiFi + SNTP 授时（已确认允许）</span>
+        <span class="tag amber">样式基线 preview.html（已确认）</span>
+        <span class="tag">LVGL 8.3 / no_std / Xtensa</span>
+        <span class="tag green">编译烧录已迁移 macOS（第 13 章 · 已打通）</span>
+      </div>
+    </div>
+
+    <!-- ==================== v1.4 需求定稿 ==================== -->
+    <div class="warn" style="margin-bottom:22px">
+      <b>⚠ v1.4 需求定稿（2026-11-30 23:50，用户确认）—— 显示层以本块为准，取代 v1.3</b><br>
+      作品2 面板自上而下固定三段：<b>① 顶部极简日期</b> → <b>② 中间温湿度两列</b> → <b>③ 底部时分秒时间</b>。顶部不出现「北京时间」字样；时间正常显示 <code>HH:MM:SS</code>（按 <code>Asia/Shanghai</code>），<b>冒号每秒闪烁</b>。<code>preview.html</code> 已按此实施完毕（见第 8 章），默认打开作品2。
+      <table style="margin-top:10px">
+        <tr><th style="width:130px">项</th><th>v1.4 新规格</th></tr>
+        <tr><td>① 顶部日期</td><td>极简 <code>11.30  周一</code>（<code>MM.DD + 周X</code>），12px、常规字重、淡青 <code>#7FD4E8</code> → <code>0x7EBD</code>、居中无装饰，槽位 <code>Align::Center(0,-65)</code>（面板内 <code>top ≈ 17px</code>）。可选带年份 / 切回「实时监测」/ 隐藏</td></tr>
+        <tr><td>② 中间温湿度</td><td><b>完全不动</b>：20px 绿色标签 ±54、28px 青 / 粉数值，保持 <code>preview.html</code> 原参数</td></tr>
+        <tr><td>③ 底部时间</td><td><code>HH:MM:SS</code>，默认 22px、青 <code>#40E0FF</code> → <code>0x471F</code>、600 字重、<code>tabular-nums</code>、居中，面板内 <code>top = 138px</code>（可调 120~155）；实测与上方数值不重叠、不被圆屏裁剪</td></tr>
+        <tr><td>冒号闪烁</td><td><b>默认两个冒号同步、随秒亮 / 灭各 1s</b>（奇数秒 <code>opacity .12</code>、偶数秒 <code>1</code>，<code>transition .12s</code>）；预览可切「只闪第一个 / 常亮」。用两个独立 span 控制，保留占位、不跳字</td></tr>
+        <tr><td>刷新频率</td><td><b>回到 1Hz</b>：每整秒只改 <code>HH/MM/SS</code> 三个文本节点与冒号 class，不重建屏幕 DOM；日期仅在跨天变化时改文本。固件同样比较 <code>last_shown_sec</code>，不随 16ms 帧重绘</td></tr>
+        <tr><td>时间源</td><td>P1 WiFi + SNTP <b>重新成为必需</b>（用户已给 2.4GHz 凭据，见 13.5）：日期与秒都要准，同步周期<b>收回 30min</b>（v1.3 的 6~24h 作废），断网降级本地走时规则不变。P0 仍用 <code>BUILD_EPOCH</code> 跑通 UI</td></tr>
+      </table>
+      <p style="margin:10px 0 0"><b>⚠ 字库结论（v1.3 结论对日期仍有效，v1.4 补充时间部分）：</b>底部 <code>HH:MM:SS</code> 用现有 <code>font_num.c</code>（<code>0123456789℃%.-:</code>）<b>零改动</b>即可；顶部中文星期仍需新字库——<code>font_cn.c</code> 的 symbols 是 <code>田红悦我爱你点放烟花温度湿度实时监测作品一二无数据℃%0123456789:.-</code>，含「一」「二」却<b>缺「周 / 三 / 四 / 五 / 六 / 日」</b>，且是 28px 大字。<br>
+      <b>推荐：</b>新生成 12~14px 小字库（symbols <code>0123456789.周一二三四五六日</code>）供顶部日期用；底部时间继续挂 <code>lv_font_num28</code>，22px 可用 <code>transform_zoom ≈ 200/256</code> 缩放或另生成 22px 数字字库。重生成时务必把 <code>cnfont_*</code> C 辅助函数接回 <code>#endif</code> 前。<b>固件实现闪烁：</b>把时间拆成 <code>HH / : / MM / : / SS</code> 五个 Label，每整秒对两个冒号 Label 切 <code>lv_obj_set_style_text_opa</code>（或 <code>LV_OBJ_FLAG_HIDDEN</code>），避免整行重设文本造成抖动。</p>
+      <p class="small" style="margin:8px 0 0">以下第 1~7、9、11 章中凡残留「不显示时分秒 / 30s 校对 / 6~24h 重同步 / 取消秒级时钟」等 v1.3 表述，<b>一律以本块为准</b>；NTP 报文与 epoch 换算、同步状态机、内存预算、编译烧录与第 13 章仍然有效。</p>
+    </div>
+
+    <!-- ==================== v1.6 P0 实施与验证记录 ==================== -->
+    <div class="note" style="margin-bottom:22px">
+      <b>✅ v1.6 · P0 固件已按用户定稿参数实施、编译、烧录并验证（2026-12-01 08:30 北京时间）</b><br>
+      以下数值为最终实施口径，取代上方 v1.4 变更块里的示例值（12px / -65 / 22px / #40E0FF / top=138）。
+      <table style="margin-top:10px">
+        <tr><th style="width:150px">项</th><th>固件实际值</th></tr>
+        <tr><td>开机默认</td><td><code>DEFAULT_WORK = Work::Weather</code>；<code>apply_work()</code> 移到 <code>main()</code> 里 manager 创建后立即调用</td></tr>
+        <tr><td>两列 / 位置</td><td>中心 <code>±54</code>，标签 <code>Align::Center(±54, -38)</code>，数值 <code>Align::Center(±54, 4)</code>，数值仍 28px（<code>font_num.c</code> 未重新生成）</td></tr>
+        <tr><td>顶部日期</td><td><code>Align::Center(0, -68)</code>，13px、<code>#7FD4E8</code>，极简 <code>12.01  周二</code>；新字库 <code>fonts/font_date13.c</code>（Arial Unicode，bpp4 / --no-compress）</td></tr>
+        <tr><td>底部时间</td><td>24px、<code>#EDF6EA</code>、面板内 top 124（固件 <code>Align::Center(x, 42)</code>）；新字库 <code>fonts/font_time24.c</code>（Arial Bold）；拆 <code>HH/:/MM/:/SS</code> 五个 Label，两个冒号每秒同步亮灭（偶数秒 255 / 奇数秒 30）</td></tr>
+        <tr><td>配色</td><td>温度 <code>#40E0FF</code>、湿度 <code>#FF60C0</code>、标签 <code>#00FF4C</code>、面板 <code>#101838</code>、描边 <code>#40E0FF</code>、屏幕底色 <code>#000000</code></td></tr>
+        <tr><td>时间源</td><td><b>P0</b>：<code>build.rs</code> 注入 <code>BUILD_EPOCH</code>（可用 shell 变量覆盖）+ <code>esp_hal::time::Instant</code> 硬件单调 µs + UTC+8，1Hz 只写变化的 Label；<b>P1 已在下方 v1.7 块中完成</b>（凭据已在 <code>.env.local</code>）</td></tr>
+      </table>
+      <p style="margin:10px 0 0"><b>改动文件：</b><code>src/main.rs</code>、<code>build.rs</code>、<code>fonts/font_cn.c</code>（新增 4 个 C 辅助函数）、新增 <code>fonts/font_date13.c</code> / <code>fonts/font_time24.c</code>、<code>preview.html</code>（默认值同步为定稿参数）。<br>
+      <b>实测：</b><code>cargo build --release</code> 通过，ELF 582K，<code>espflash save-image</code> 生成 337,072 字节镜像（4MB 分区的 8.16%），<code>nm</code> 确认 <code>lv_font_date13</code> / <code>lv_font_time24</code> / 4 个 helper 均已链接。<br>
+      <b class="gr">烧录成功（2026-12-01 08:26 北京时间）：</b>板子重新插上后 <code>/dev/cu.usbmodem101</code> 恢复，用当前时刻 + 20s 作为 <code>BUILD_EPOCH</code> 重编，<code>espflash flash --port /dev/cu.usbmodem101 --after hard-reset</code> 耗时 5s 写入 337,072 字节。<b>软复位后的串口启动日志已完整抓取</b>，关键行：</p>
+<pre><code>UI: work manager ready (default = Weather)
+LVGL UI ready
+WORK: boot default = Weather
+CLOCK: anchor UTC=1796084700 local=12.01 08:25:00 (周二)
+DHT11: temperature=23.7C humidity=41.4%   <span class="cm"># 传感器持续读数，主循环未卡死</span></code></pre>
+    <div class="warn" style="margin:12px 0 0"><b>✅ 以下限制已由 v1.7 的 P1 授时解决（保留作历史记录）：</b>当前时间 = <code>BUILD_EPOCH + Instant::now().duration_since_epoch()</code>，即「编译期锚点 + 自上电起的秒数」。它<b>只在烧录那一刻附近准</b>；之后断电再上电，秒数从 0 重新计数，屏幕会退回 <code>08:25:00</code> 并继续走，且长时间运行会有晶振累积误差。<br>
+    要真正「每次开机都是当前北京时间」，必须做 <b>P1 WiFi + SNTP</b>（凭据已在 <code>.env.local</code>，芯片 <code>board-info</code> 已确认带 WiFi），用 UDP 123 取 UTC 后 +28800s，30 分钟重同步、断网降级本地走时。<b>v1.7 之后每次上电会自动重新授时，屏幕时间可作为准时钟。</b></div>
+    </div>
+
+    <!-- ==================== v1.7 P1 授时实施与验证 ==================== -->
+    <div class="note" style="margin-bottom:22px">
+      <b>✅ v1.7 · P1 WiFi + SNTP 授时已实施、编译、烧录并实测通过（2026-12-01 09:09 北京时间）</b><br>
+      上方 v1.6 块里标注的「P0 时钟固有限制」<b>已解决</b>：现在每次上电都会自动连 WiFi 取真实 UTC，断电不再退回构建时刻。显示层（三段式表盘、字库、配色）<b>一行未改</b>。
+      <table style="margin-top:10px">
+        <tr><th style="width:150px">项</th><th>实际实现</th></tr>
+        <tr><td>依赖升级</td><td>旧的 <code>esp-wifi 0.15.1</code> 与 esp-hal 1.2.3 <b>不兼容</b>（它依赖 esp-hal 已移除的 <code>__esp_wifi_builtin_scheduler</code> 特性）。改用与 esp-hal 1.2.x 配套的 <code>esp-radio 1.0.0-beta.1</code> + <code>esp-rtos 0.4.0</code> + <code>embassy-net 0.9</code> + <code>embassy-executor 0.10</code> + <code>esp-alloc 0.11</code>。先用独立 spike 工程验证过编译链接，再接入主工程。</td></tr>
+        <tr><td>调度模型</td><td><code>esp_rtos::start(timg0.timer0, peripherals.FROM_CPU_INTR0)</code> 启动抢占式调度器 + Embassy 时间驱动；<code>main</code> 改为 <code>#[esp_hal::main] async fn main(spawner: Spawner)</code>，主循环把阻塞的 <code>delay_millis(16)</code> 换成 <code>Timer::after(16ms).await</code> —— 否则会饿死同一执行器上的网络任务。LVGL 60 FPS、DHT11、按键逻辑保持不变。</td></tr>
+        <tr><td>堆预算</td><td><code>heap_allocator!(size: 112KB)</code>（dram_seg）+ <code>heap_allocator!(#[ram(reclaimed)] size: 64KB)</code>（dram2_seg，2nd-stage bootloader 释放后闲置）= <b>176KB</b>。实测 <code>.bss 178,512B</code>、<code>.stack</code> 仍余 <code>97,048B</code>、<code>.dram2_uninit 65,536B</code>，<b>未溢出</b>；ELF 1.2MB、app 镜像 780,880B（4MB 分区 18.91%）。</td></tr>
+        <tr><td>凭据注入</td><td><code>option_env!("WIFI_SSID" / "WIFI_PASS")</code> 编译期注入；<code>.env.local</code> 已 gitignore 且权限 600；<code>build.rs</code> 记录 <code>rerun-if-env-changed</code>，并在凭据缺失时输出 <code>cargo:warning</code> 防呆。凭据为空则<b>自动退回 P0 锚点</b>，不尝试连网。</td></tr>
+        <tr><td>授时协议</td><td>硬编码 2 个 NTP IP（<code>203.107.6.88</code> ntp.aliyun.com / <code>119.28.183.184</code> cn.pool.ntp.org，本机实测 UDP 123 可达 19~61ms）以省掉 DNS；手写 48 字节 SNTPv4 请求，读 transmit timestamp（byte 40..44）减去 <code>2,208,988,800</code> 得 Unix UTC。成功后写 <code>UTC_ANCHOR = utc - 单调 uptime</code>，UI 仍按 <code>anchor + elapsed + 28800</code> 显示。<b>30 分钟重同步 / 失败 30s 重试 / 断网保持本地走时</b>。</td></tr>
+        <tr><td>共享状态</td><td>Xtensa 无 64 位原子指令，锚点用 <code>critical_section::Mutex&lt;RefCell&lt;u64&gt;&gt;</code> 保护；<code>update_clock()</code> 每整秒读一次，SNTP 任务每 30 分钟写一次。</td></tr>
+      </table>
+      <p style="margin:10px 0 0"><b>改动文件：</b><code>Cargo.toml</code>（新增依赖、esp-alloc 0.10→0.11）、<code>src/main.rs</code>（异步主循环 + 3 个网络任务 + UTC_ANCHOR）、<code>build.rs</code>（凭据环境依赖与防呆告警）。<br>
+      <b>实测串口日志（2026-12-01 09:09 复位）：</b></p>
+<pre><code>P1: WiFi + SNTP tasks started (credentials injected at build time)
+WORK: boot default = Weather
+CLOCK: anchor UTC=1796087348 local=12.01 09:09:08 (周二)   <span class="cm"># 首帧仍用 BUILD_EPOCH 兜底</span>
+P1: WiFi connected ConnectedInfo { ssid: "OU2G", channel: 11, authmode: Wpa2Personal, ... }
+P1: DHCP address Cidr { address: 192.168.0.107, prefix_len: 24 }
+P1: SNTP ok UTC=1796087376 local=12.01 09:09:36 周二     <span class="cm"># 与本机时间一致，随后自动校正</span></code></pre>
+      <p class="small" style="margin:8px 0 0">连续两次软复位均能在约 20 秒内完成「连 WiFi → DHCP → SNTP → 校正屏幕」，DHT11 持续读数、主循环未卡死。<b>注意：</b>开机到首次 SNTP 成功之间约 10~20 秒显示的是 BUILD_EPOCH 兜底时间；这是设计内的降级窗口。若以后不带凭据重编（<code>set -a; source .env.local; set +a</code>），编译会告警且 WiFi 关闭。</p>
+    </div>
+
+    <!-- ==================== v1.8 时钟字体：DS-Digital ==================== -->
+    <div class="note" style="margin-bottom:22px">
+      <b>✅ v1.8 · 底部时钟改用 DS-Digital 数码管字体（23:17 升至 32px）+ 作品2 面板去框去底色（2026-12-01 23:17 已烧录，启动日志确认正常）</b><br>
+      按用户要求，<b>只改作品2 底部的 HH : MM : SS</b>；温湿度大数字仍是 simhei 28px（<code>lv_font_num28</code>），顶部极简日期仍是 Arial Unicode 13px，中文标签与冒号闪烁逻辑均未动。
+      <table style="margin-top:10px">
+        <tr><th style="width:150px">项</th><th>实际实现</th></tr>
+        <tr><td>字库来源</td><td><code>DS-Digital.TTF</code>（Dusit Supasawat，shareware；原始文件来自 <code>Microanswer/common_font</code> 仓库，仅在本机 <code>/tmp</code> 用于生成，未入库）。先用 <code>lv_font_conv 1.5.3 --size 24 --bpp 4 --no-compress --symbols 0123456789:-</code> 生成 24px 版；23:17 按用户要求升到 <code>--size 32</code>，生成 <code>fonts/font_time32.c</code>，符号名 <code>lv_font_time32</code>。<b>字号变化需要同步改</b> <code>build.rs</code> 的字体路径、<code>font_cn.c</code> 的 <code>extern</code> 与 <code>cnfont_time_setup()</code> 里的字体指针；旧 <code>font_time24.c</code> 不再编译，仅留作备份。</td></tr>
+        <tr><td>度量影响</td><td>DS-Digital 32px 数字 advance ≈ 16.3px、行高 20px；两位数字约 32.6px，仍放得进 34px 宽的标签，<code>make_time_label()</code> 高度由 26px 提到 34px 以留足行高。槽位坐标保持 <code>-46 / -23 / 0 / 23 / 46</code> 不变，预览页 <code>t2size</code> 默认值同步改为 32（并把滑块上限放宽到 40）。</td></tr>
+        <tr><td>预览同步</td><td><code>preview.html</code> 内嵌同一份 TTF（base64 data URI），仅 <code>.timebar</code> 使用 <code>DS-Digital</code>、<code>letter-spacing: 0</code>，便于肉眼确认；温湿度与日期 CSS 不变。后续又按用户要求去掉圆形屏外圈 10px 深色边框、作品2 面板青色内边框与面板底色，并移除侧栏「面板颜色」控件；屏幕底色保持 <code>#000000</code>，整块圆形表盘为纯黑。</td></tr>
+        <tr><td>固件同步（23:08）</td><td><code>src/main.rs</code> 的 <code>weather_bg</code> 去掉 <code>cnfont_set_bg(#101838)</code>、2px 青色边框与圆角，改为 <code>lv_obj_set_style_bg_opa(LV_OPA_TRANSP)</code> + <code>border_width = 0</code>；保留这个透明层仅供 <code>apply_work()</code> 显隐整组控件。屏幕底色本来就是黑色，实物表盘现在也是纯黑、无面板框。<code>cargo build --release</code> 再次通过（1.82s，仅已知告警）。<b>23:10 已用 espflash 烧录该 ELF（780,528 字节，4.76%），软复位抓到完整启动日志，无崩溃。</b></td></tr>
+        <tr><td>字号升级（23:17）</td><td>按用户要求把底部时间从 24px 改到 32px：新增 <code>fonts/font_time32.c</code>（<code>lv_font_time32</code>），<code>build.rs</code> / <code>font_cn.c</code> / <code>src/main.rs</code> 同步引用，<code>preview.html</code> 的 <code>t2size</code> 改为 32。<code>cargo build --release</code> 通过（15.67s，仅已知告警），nm 确认 <code>lv_font_time32</code> 已链接、旧符号已不在固件中。<b>23:17 烧录 781,136 字节（4.77%）</b>，软复位日志正常。</td></tr>
+        <tr><td>验证状态</td><td><code>cargo build --release</code> 通过，仅已知 RWX / <code>static mut</code> 告警；<code>xtensa-esp32s3-elf-nm</code> 确认 <code>lv_font_time32</code> / <code>cnfont_time_setup</code> / <code>cnfont_set_opa</code> 均已链接。23:17 烧录后抓启动日志：<code>UI: work manager ready (default = Weather)</code> → <code>LVGL UI ready</code> → <code>P1: SNTP ok local=12.01 23:17:28 周二</code> → DHT11 持续读数（23.9C / 32.3%）。<b>串口无法直接验证字形/去框的视觉效果</b>，以 preview.html 与已链接的 ELF 为准。</td></tr>
+      </table>
+    </div>
+
+    <!-- ============================ 0 ============================ -->
+    <h2 class="sec" id="s0">0. 一页结论</h2>
+    <table>
+      <tr><th style="width:150px">诉求</th><th>做法</th><th style="width:150px">改动量 / 风险</th></tr>
+      <tr>
+        <td><b>开机优先展示作品2</b></td>
+        <td>定义 <code>DEFAULT_WORK = Work::Weather</code>，<code>WorkManager::new()</code> 与 <code>build_ui()</code> 都从此常量取值；把 <code>apply_work()</code> 从 <code>build_ui()</code> 移到 <code>main()</code> 里 <code>manager</code> 创建之后调用，保证「默认作品」只有一个数据源。屏幕底色随作品切黑。</td>
+        <td>约 4 行 · 低风险</td>
+      </tr>
+      <tr>
+        <td><b>「实时监测」→ 极简日期（v1.4）</b></td>
+        <td>复用标题槽位（<code>Align::Center, 0, -65</code>），中文标题换成 12px 小字 <code>11.30  周一</code>，淡青 <code>#7FD4E8</code>，无底色无描边。<b>需新生成 12~14px 小字库</b>（含 <code>周一二三四五六日</code> 与数字），详见上方 v1.4 变更块。</td>
+        <td>约 15 行 + 字库 · 中</td>
+      </tr>
+      <tr>
+        <td><b>底部时分秒 + 冒号闪烁</b></td>
+        <td>面板下部新增 <code>HH:MM:SS</code>（22px、青 <code>#40E0FF</code>、面板内 <code>top=138px</code>），复用 <code>font_num.c</code> <b>零字库改动</b>；时间拆 5 个 Label，每整秒更新三个数字、两个冒号按秒奇偶切亮 / 灭。</td>
+        <td>约 30 行 · 中</td>
+      </tr>
+      <tr>
+        <td><b>刷新与时基</b></td>
+        <td><b>1Hz</b>：比较 <code>last_shown_sec</code>，只在整秒变化写一次 Label，不随 16ms 帧重绘；日期仅跨天更新。时基用 ESP32-S3 硬件单调计数器 + <code>TimeService</code> 锚点，<b>不用</b> <code>loop_tick</code>/LVGL tick 累加（会被 SPI 刷屏阻塞拖偏）。</td>
+        <td>约 30 行 · 中</td>
+      </tr>
+      <tr>
+        <td><b>日期 / 时间从哪来</b></td>
+        <td>分两期：<b>P0</b> 用「编译期注入构建时刻 + 单调时基」跑通 UI（开发态，断电会退回构建时刻）；<b>P1</b> 接入 WiFi + SNTP（UDP 123，<code>ntp.aliyun.com</code> / <code>cn.pool.ntp.org</code> / <code>210.72.145.44</code>），取 UTC 后 <code>+28800s</code> 得北京时间，<b>30 分钟重同步一次</b>，断网降级为本地走时。凭据已备（13.5）。</td>
+        <td>P1 需评估 96KB 堆 · 高</td>
+      </tr>
+      <tr>
+        <td><b>样式沿用表盘 HTML</b></td>
+        <td>以仓库内 <code>preview.html</code> 的圆屏表盘样式为唯一基线：黑底 / 深色圆角面板 / 青色描边 / 绿色标签 / 青·粉数值 / 28px 数字 / ±54 两列。文档第 3 章给出完整参数表与交互预览，第 8 章给出 <code>preview.html</code> 的同步改造。</td>
+        <td>预览页约 25 行 JS</td>
+      </tr>
+    </table>
+    <div class="note"><b>一句话架构：</b>时间源（SNTP 或构建期锚点）→ <code>TimeService</code>（UTC epoch + 单调时基）→ 秒变化检测 → <code>update_clock()</code> → LVGL Label；UI 与授时解耦，换时间源不动界面。</div>
+
+    <!-- ============================ 1 ============================ -->
+    <h2 class="sec" id="s1">1. 现状盘点</h2>
+    <h3>1.1 工程与运行环境</h3>
+    <table>
+      <tr><th style="width:210px">项</th><th>现状</th></tr>
+      <tr><td>硬件</td><td>ESP32-S3（16MB Flash，WiFi+BLE）、GC9A01 1.28" 圆屏 240×240 RGB565、DHT11（GPIO4）、BOOT 键（GPIO0）</td></tr>
+      <tr><td>固件</td><td>Rust <code>no_std</code> / <code>esp-hal 1.2.2</code> / <code>mipidsi 0.10</code> / <code>lvgl 0.6.2</code>（LVGL 8.3，vendored C）/ <code>esp-alloc 96KB</code> 堆</td></tr>
+      <tr><td>主循环</td><td><code>delay_millis(16)</code> + <code>lvgl::tick_inc(16ms)</code> + <code>task_handler()</code>；BOOT 短按切换作品、长按（≥1s）在作品1 放烟花；每 125 轮（≈2s）读一次 DHT11</td></tr>
+      <tr><td>作品管理</td><td><code>Work::{Fireworks, Weather}</code>；<code>WorkManager.current</code> 初始为 <b>Fireworks</b>；<code>apply_work()</code> 用 <code>LV_OBJ_FLAG_HIDDEN</code> 显隐两组控件并切换屏幕底色（作品1 白 / 作品2 黑）</td></tr>
+      <tr><td>字库</td><td><code>fonts/font_cn.c</code>（28px 中文标签，含「实时监测」等，<code>--no-compress</code>）、<code>fonts/font_num.c</code>（28px 数字，symbols <code>0123456789℃%.-:</code>，字体名 <code>lv_font_num28</code>）；C 辅助函数 <code>cnfont_install / cnfont_label_setup / cnfont_num_setup / cnfont_set_bg</code></td></tr>
+      <tr><td>样式工具</td><td><code>preview.html</code>：浏览器模拟 240×240 圆屏、两个 Tab、滑块调参数、导出参数；作品2 参数与固件同步（28px / ±54 / Y=29 / -22 / -65）</td></tr>
+      <tr><td>工具链</td><td><code>rust-toolchain.toml</code> 指向自定义 <code>esp</code>；<b>实测（v1.1）</b>：这台 Mac 已装好完整 esp 工具链（Xtensa rustc 1.97.0.0 + GCC 16.1.0 + libclang 21.1.3），但 <code>.cargo/config.toml</code> 的 <code>LIBCLANG_PATH</code>/<code>BINDGEN_EXTRA_CLANG_ARGS</code> 仍是 Windows 绝对路径，直接编译会失败；覆盖环境变量后 <code>cargo build --release</code> 已实测通过。<b>迁移细节见第 13 章</b>；<span class="gr">v1.2：espflash 4.7.0 已装好并完成 <code>board-info</code> 芯片识别</span>，串口 <code>/dev/cu.usbmodem101</code> 已连接。</td></tr>
+    </table>
+
+    <h3>1.2 与本次改动直接相关的代码位置</h3>
+    <table>
+      <tr><th style="width:220px">文件 / 位置</th><th>现状</th><th>本次关系</th></tr>
+      <tr><td><code>src/main.rs:120-130</code><br><code>WorkManager::new()</code></td><td><code>current: Work::Fireworks</code></td><td>改为默认 <code>Weather</code></td></tr>
+      <tr><td><code>src/main.rs:633</code><br><code>build_ui()</code> 末尾</td><td><code>apply_work(Work::Fireworks);</code> 硬编码</td><td>移除/改为常量，避免两处默认值不一致</td></tr>
+      <tr><td><code>src/main.rs:413</code><br><code>main()</code></td><td><code>let mut manager = WorkManager::new();</code> 之后直接进入主循环</td><td>补一次 <code>apply_work(manager.current)</code></td></tr>
+      <tr><td><code>src/main.rs:134-146</code><br><code>WorkUi</code></td><td><code>weather_title</code> 指向「实时监测」Label</td><td>改名/复用为 <code>clock_value</code></td></tr>
+      <tr><td><code>src/main.rs:585-590</code><br>作品2 标题</td><td><code>cnfont_label_setup(wt_obj, "实时监测", 0x40E0FF)</code></td><td>换 <code>cnfont_num_setup(..., "--:--:--", ...)</code></td></tr>
+      <tr><td><code>src/main.rs:650-682</code><br><code>apply_work()</code></td><td>隐藏列表包含 <code>weather_title</code>；切屏改底色</td><td>同步字段；切回作品2 时强制刷新时钟</td></tr>
+      <tr><td><code>src/main.rs:685-701</code><br><code>update_weather_values()</code></td><td>每 2s 用 <code>heapless::String</code> + <code>CString</code> 更新温湿度</td><td>照此模式新增 <code>update_clock()</code></td></tr>
+      <tr><td><code>src/main.rs:419-473</code><br>主循环</td><td>16ms tick / BOOT 扫描 / DHT / 烟花 / <code>task_handler()</code></td><td>插入 <code>TimeService.poll()</code> 与秒变化检测</td></tr>
+      <tr><td><code>fonts/font_num.c</code></td><td>含 <code>0-9 . - : ℃ %</code></td><td><b>已覆盖 HH:MM:SS，无需改动</b></td></tr>
+      <tr><td><code>preview.html:119-133</code></td><td><code>render()</code> 里写死「实时监测」和 <code>26.5℃/40.7%</code></td><td>v1.4：顶部极简日期 + 底部时分秒（冒号闪烁），默认打开 Tab2（<b>已实施</b>，见第 8 章）</td></tr>
+    </table>
+
+    <!-- ============================ 2 ============================ -->
+    <h2 class="sec" id="s2">2. 需求与验收口径</h2>
+    <h3>2.1 功能需求</h3>
+    <table>
+      <tr><th style="width:80px">编号</th><th>需求</th><th style="width:300px">验收口径</th></tr>
+      <tr><td>FR-1</td><td>上电 / 复位后<b>首屏即作品2</b>，无需按键</td><td>断电重上电后 1s 内看到黑底 + 深色面板 + 时钟 + 温度/湿度，屏幕无「作品一/二」字样</td></tr>
+      <tr><td>FR-2</td><td>作品2 标题「实时监测」改为<b>极简日期</b>，并在下方新增<b>时分秒时间</b></td><td>顶部 <code>MM.DD  周X</code>（12px 小字）+ 底部 <code>HH:MM:SS</code>（22px，冒号每秒闪烁）；均按 Asia/Shanghai 取值，界面不出现「北京时间」字样</td></tr>
+      <tr><td>FR-3</td><td><b>精确到秒</b>，秒位每秒 +1</td><td>连续观察 60s，秒位均匀跳动、无跳秒/停秒；与标准时间误差 ≤ 1s（P1 同步后）</td></tr>
+      <tr><td>FR-4</td><td>样式沿用已有表盘 HTML 规划</td><td>配色、字号、坐标与 <code>preview.html</code> 作品2 参数一致（见第 3 章参数表）</td></tr>
+      <tr><td>FR-5</td><td>原有能力不回退</td><td>短按 BOOT 仍能切到作品1；作品1 长按放烟花；DHT11 每 2s 更新；温湿度保留一位小数</td></tr>
+    </table>
+    <h3>2.2 非功能需求与定义</h3>
+    <ul>
+      <li><b>「北京时间」定义</b>：中国标准时间 CST = <code>UTC+8</code>（固定偏移 <code>+28800s</code>），全国统一、<b>无夏令时</b>。不考虑闰秒（NTP 闰秒标志可忽略；影响 &lt; 1s）。</li>
+      <li><b>精度</b>：显示精度 1s；授时精度目标 ≤ 1s（NTP 往返延迟在国内通常 &lt; 100ms）。本地晶振漂移按 ±20~50ppm 估算，1 小时最多 ±0.18s，30min 重同步足够。</li>
+      <li><b>刷新开销</b>：时钟 Label 仅 1Hz 更新；<code>task_handler()</code> 与 16ms 帧率不变；不引入每秒 60 次全屏重绘。</li>
+      <li><b>降级</b>：未同步 / 断网时不得黑屏或显示乱数：显示占位 <code>--:--:--</code>（未授时）或继续本地走时（曾授时），并用同步状态点区分。</li>
+      <li><b>内存</b>：不突破现有 <code>96KB</code> 堆与 DRAM 约束（README 坑位 11：盲目加堆会 <code>DRAM0_0 overflowed</code>）。</li>
+      <li><b>时基独立性</b>：秒计数来自硬件单调计数器，不得由 <code>loop_tick</code> 或 <code>lvgl::tick_inc</code> 推导。</li>
+    </ul>
+
+    <!-- ============================ 3 ============================ -->
+    <h2 class="sec" id="s3">3. 样式基线：已有的表盘 HTML 规划</h2>
+    <div class="note">
+      <b>基线确认：</b>本仓库（含 Git 全部历史）中唯一的圆屏 / 表盘样式 HTML 是根目录 <code>preview.html</code>（240×240 圆形裁剪、两个作品 Tab、滑块调参、导出参数）。本设计的 UI 样式、坐标换算、配色全部以它为基线；本文档自身的视觉语言（深蓝底 / 青色标题 / 暖黄参数 / 圆形表盘）也直接复用同一套 CSS 体系，并内嵌下方实时预览。
+      <br><b>已确认（v1.1）：</b>用户确认「已有的表盘 html」就是这份 <code>preview.html</code>，样式基线不再有歧义，按第 3.1 节参数表执行即可。
+    </div>
+
+    <h3>3.1 样式参数表（preview.html → 固件 / RGB565）</h3>
+    <table>
+      <tr><th>元素</th><th>preview.html 现值</th><th>LVGL 实现</th><th>RGB565</th><th>本次变化</th></tr>
+      <tr><td>屏幕底色</td><td><code>#000000</code>（Tab2）</td><td><code>apply_work()</code> 对 <code>lv_scr_act()</code> 调 <code>cnfont_set_bg</code></td><td><code>0x0000</code></td><td>不变（开机即黑底）</td></tr>
+      <tr><td>圆角面板</td><td>220×170，radius 18，<code>#101838</code>，2px 青色描边</td><td><code>Align::Center(0,-10)</code>，<code>set_style_radius(18)</code></td><td><code>0x10C7</code> / 边框 <code>0x471F</code></td><td>不变</td></tr>
+      <tr><td>顶部标题槽位</td><td>「实时监测」20px 青色 → <b>v1.3：12px 日期星期</b>，<code>top = w2y + 79 + 3 ≈ 17px</code></td><td><code>Align::Center(0, -65)</code>，<code>set_size(200, 24)</code></td><td><code>0x7EBD</code></td><td><b>换成极简日期条</b></td></tr>
+      <tr><td>日期星期文本</td><td><code>11.30  周一</code>（可选 <code>2026.11.30  周一</code>）</td><td>新 12~14px 字库（symbols 含 <code>周一二三四五六日</code> 与数字），跨天更新</td><td><span class="cy">#7FD4E8</span> → <code>0x7EBD</code></td><td>替换 v1.0 的 28px 秒级时钟</td></tr>
+      <tr><td>底部时间（新增）</td><td><code>23:52:43</code>，22px / <code>top=138px</code>，冒号每秒闪</td><td><code>cnfont_num_setup</code> 复用 <code>lv_font_num28</code>，<b>零字库改动</b>；拆 5 个 Label，1Hz 更新</td><td><span class="cy">#40E0FF</span> → <code>0x471F</code></td><td>v1.4 新增，位于两列数值下方</td></tr>
+      <tr><td>标签「温度」「湿度」</td><td>20px <code>#00FF4C</code>，两列 <code>±54</code>，<code>top = l2y + 80 = 58px</code></td><td><code>Align::Center(±54, -22)</code>，<code>set_size(100, 30)</code></td><td><code>0x07E9</code>（见附录 A）</td><td>不变</td></tr>
+      <tr><td>温度数值</td><td>28px <span class="cy">#40E0FF</span>，<code>top = n2y + 71 = 100px</code></td><td><code>Align::Center(-54, 29)</code>，<code>set_size(110, 48)</code></td><td><code>0x471F</code></td><td>不变</td></tr>
+      <tr><td>湿度数值</td><td>28px <span class="pk">#FF60C0</span></td><td><code>Align::Center(54, 29)</code></td><td><code>0xFB18</code></td><td>不变</td></tr>
+      <tr><td>同步状态点</td><td>—（新增）</td><td>右上角 8px 圆点：绿=已同步，琥珀=离线走时</td><td><code>0x07E9</code> / <code>0xFE8C</code></td><td>可选增强（见 6.5）</td></tr>
+    </table>
+    <p class="small">坐标换算沿用 <code>preview.html</code> 的既有近似公式：控件 CSS <code>top</code>（相对 panel）= LVGL 中心偏移 + 经验常数，再叠加 panel 的 <code>top:25px</code>；标签用 <code>+80</code>、数值用 <code>+71</code>、标题用 <code>+79</code>；底部时间用独立 <code>top=138px</code>（相对 panel）。浏览器字体度量与 LVGL 字库略有差异，最终以实物为准。</p>
+
+    <h3>3.2 交互预览：v1.4 开机首屏（三段式表盘）</h3>
+    <div class="note"><b>与根目录 <code>preview.html</code> 同款</b>：默认作品2、黑底 + 青边深色面板；<b>顶部</b> 12px 淡青极简日期 <code>11.30  周一</code> → <b>中间</b> 温湿度两列 → <b>底部</b> 22px 青色 <code>HH:MM:SS</code>，两个冒号随秒亮 / 灭。界面不出现「北京时间」字样。右侧按钮可模拟断网后的本地走时状态。</div>
+    <div class="card dialbox">
+      <div>
+        <div class="screen" id="screen">
+          <div class="panel2">
+            <div class="wtitle" id="clock" style="top:14px;font-size:13px;font-weight:400;color:#7fd4e8;font-variant-numeric:tabular-nums;letter-spacing:.5px">12.01  周二</div>
+            <div class="clabel" style="left:1px;top:58px;font-size:20px;color:#00ff4c">温度</div>
+            <div class="cvalue" style="left:1px;top:100px;font-size:28px;color:#40e0ff">26.5℃</div>
+            <div class="clabel" style="left:109px;top:58px;font-size:20px;color:#00ff4c">湿度</div>
+            <div class="cvalue" style="left:109px;top:100px;font-size:28px;color:#ff60c0">40.7%</div>
+            <div style="position:absolute;left:0;width:220px;text-align:center;white-space:nowrap;top:124px;font-size:24px;font-weight:600;color:#edf6ea;font-variant-numeric:tabular-nums;letter-spacing:1px">
+              <span id="d_hh">--</span><span id="c1" style="transition:opacity .12s linear">:</span><span id="d_mm">--</span><span id="c2" style="transition:opacity .12s linear">:</span><span id="d_ss">--</span>
+            </div>
+          </div>
+          <div class="sync-dot" id="dot" title="SNTP 授时状态"></div>
+        </div>
+      </div>
+      <div style="max-width:420px">
+        <p><b>这就是 v1.4 开机首屏</b>：黑底 + 青边深色面板，自上而下为极简日期、温湿度两列、走秒时间。除新增的这两行外，其余元素与现有 <code>preview.html</code> 的作品2 完全一致；日期与时间按 <code>Asia/Shanghai</code> 取值，界面不出现「北京时间」字样。</p>
+        <p class="small"><b>固件注意：</b>顶部中文星期需新生成 12~14px 小字库（含 <code>周一二三四五六日</code>）；底部 <code>HH:MM:SS</code> 复用 <code>font_num.c</code> 零改动，冒号拆成独立 Label 每秒切 <code>text_opa</code>。见文首 v1.4 变更块。</p>
+        <p>
+          <button class="btn" id="toggle" onclick="toggleSync()">模拟断网 / 恢复同步</button>
+          <span class="small" id="syncText" style="margin-left:10px">状态：已同步（SNTP）</span>
+        </p>
+        <p class="small">离线状态下固件仍按本地单调时基推算日期 / 星期（不回退到占位符），状态点变琥珀；恢复后下一次 SNTP 重同步校正。</p>
+      </div>
+    </div>
+
+    <h3>3.3 布局取舍</h3>
+    <ul>
+      <li><b>方案 A（推荐）</b>：标题槽位直接换成 <code>HH:MM:SS</code> 单 Label、28px、青色。改动最小、字库零改动、与现有配色最协调。</li>
+      <li><b>方案 B（可选）</b>：顶部小号中文「北京时间」+ 下方更大数字时钟（如 36px）。需要把「北」「京」「间」补进 <code>font_cn.c</code> 并重新生成 <code>font_num.c</code>，还要重排 Y 坐标与面板高度，链路长、容易踩字库坑（见 10 章）。</li>
+      <li><b>方案 C（可选）</b>：时分青色 + 秒位粉色（呼应湿度色）双 Label。需要新增一个 Label 与 <code>WorkUi</code> 字段，两次 <code>cnfont_num_setup</code>/秒，视觉更「表盘」。作为后续增强，不进 P0。</li>
+    </ul>
+
+    <!-- ============================ 4 ============================ -->
+    <h2 class="sec" id="s4">4. 总体架构</h2>
+    <p>核心原则：<b>授时与 UI 解耦</b>。时间真值只由 <code>TimeService</code> 负责，UI 只消费「当前的时/分/秒」；这样 P0 用构建期锚点、P1 换 SNTP，界面代码一行都不用改。</p>
+    <svg class="flow" viewBox="0 0 880 290" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="时间同步与显示架构图">
+      <defs>
+        <marker id="ar" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+          <path d="M0,0 L9,4.5 L0,9 z" fill="#40d8ff"/>
+        </marker>
+      </defs>
+      <rect x="0" y="0" width="880" height="290" fill="#0e1420" rx="10"/>
+      <!-- 时间源 -->
+      <rect x="22" y="34" width="176" height="88" rx="9" fill="#1b263b" stroke="#33405a"/>
+      <text x="110" y="60" fill="#7fe3ff" font-size="13" text-anchor="middle">时间源（可替换）</text>
+      <text x="110" y="82" fill="#cfe4f5" font-size="11.5" text-anchor="middle">P0 构建期 BUILD_EPOCH</text>
+      <text x="110" y="102" fill="#cfe4f5" font-size="11.5" text-anchor="middle">P1 WiFi + SNTP / UDP 123</text>
+      <!-- TimeService -->
+      <rect x="252" y="34" width="200" height="88" rx="9" fill="#122233" stroke="#40d8ff"/>
+      <text x="352" y="60" fill="#7fe3ff" font-size="13" text-anchor="middle">TimeService</text>
+      <text x="352" y="82" fill="#cfe4f5" font-size="11.5" text-anchor="middle">epoch_anchor + 单调时基</text>
+      <text x="352" y="102" fill="#cfe4f5" font-size="11.5" text-anchor="middle">UTC → +28800s → H/M/S</text>
+      <!-- 主循环 -->
+      <rect x="506" y="34" width="164" height="88" rx="9" fill="#1b263b" stroke="#33405a"/>
+      <text x="588" y="60" fill="#7fe3ff" font-size="13" text-anchor="middle">主循环 16ms</text>
+      <text x="588" y="82" fill="#cfe4f5" font-size="11.5" text-anchor="middle">整秒变化检测</text>
+      <text x="588" y="102" fill="#cfe4f5" font-size="11.5" text-anchor="middle">last_shown_sec</text>
+      <!-- UI -->
+      <rect x="724" y="34" width="134" height="88" rx="9" fill="#122233" stroke="#46d6b0"/>
+      <text x="791" y="60" fill="#9fe8c8" font-size="13" text-anchor="middle">LVGL 时钟 Label</text>
+      <text x="791" y="82" fill="#cfe4f5" font-size="11.5" text-anchor="middle">update_clock()</text>
+      <text x="791" y="102" fill="#cfe4f5" font-size="11.5" text-anchor="middle">cnfont_num_setup</text>
+      <!-- arrows -->
+      <line x1="198" y1="78" x2="246" y2="78" stroke="#40d8ff" stroke-width="1.6" marker-end="url(#ar)"/>
+      <line x1="452" y1="78" x2="500" y2="78" stroke="#40d8ff" stroke-width="1.6" marker-end="url(#ar)"/>
+      <line x1="670" y1="78" x2="718" y2="78" stroke="#40d8ff" stroke-width="1.6" marker-end="url(#ar)"/>
+      <!-- 下层：其他模块 -->
+      <rect x="22" y="170" width="270" height="82" rx="9" fill="#151d2e" stroke="#28334a"/>
+      <text x="157" y="196" fill="#ffd166" font-size="12.5" text-anchor="middle">WorkManager（P0 改默认态）</text>
+      <text x="157" y="218" fill="#a9b7cc" font-size="11.5" text-anchor="middle">DEFAULT_WORK = Weather</text>
+      <text x="157" y="238" fill="#a9b7cc" font-size="11.5" text-anchor="middle">apply_work() 首帧前调用</text>
+      <rect x="310" y="170" width="250" height="82" rx="9" fill="#151d2e" stroke="#28334a"/>
+      <text x="435" y="196" fill="#ffd166" font-size="12.5" text-anchor="middle">DHT11（不变）</text>
+      <text x="435" y="218" fill="#a9b7cc" font-size="11.5" text-anchor="middle">每 2s 更新温度 / 湿度</text>
+      <text x="435" y="238" fill="#a9b7cc" font-size="11.5" text-anchor="middle">P0 增加开机立即读一次</text>
+      <rect x="578" y="170" width="280" height="82" rx="9" fill="#151d2e" stroke="#28334a"/>
+      <text x="718" y="196" fill="#ffd166" font-size="12.5" text-anchor="middle">BOOT / 烟花 / preview.html</text>
+      <text x="718" y="218" fill="#a9b7cc" font-size="11.5" text-anchor="middle">交互逻辑保持不变</text>
+      <text x="718" y="238" fill="#a9b7cc" font-size="11.5" text-anchor="middle">预览页默认 Tab2 + 实时时钟</text>
+      <line x1="588" y1="122" x2="588" y2="164" stroke="#33405a" stroke-width="1.4" stroke-dasharray="4 4"/>
+      <text x="600" y="148" fill="#8a97ad" font-size="11">每轮 poll（非阻塞）</text>
+    </svg>
+    <div class="card grid2">
+      <div><h4>数据流</h4><p class="small">NTP 响应 → <code>utc_sec</code> 锚点（记录当时的单调时基 µs）→ 之后任意时刻 <code>now_utc = anchor + Δt</code> → <code>+28800</code> 取模 86400 → <code>HH:MM:SS</code> → 秒变化才写 Label。</p></div>
+      <div><h4>控制流</h4><p class="small">上电 → <code>build_ui()</code> 建两组控件（全显隐交给 <code>apply_work</code>）→ <code>TimeService::init()</code> 锚点 → <code>apply_work(DEFAULT_WORK)</code> → 主循环：BOOT / DHT / TimeService.poll / 秒刷新 / 烟花 / <code>task_handler()</code>。</p></div>
+    </div>
+
+    <!-- ============================ 5 ============================ -->
+    <h2 class="sec" id="s5">5. 时间源方案选型</h2>
+    <p>ESP32-S3 没有带电池的 RTC，断电后时间必然丢失。「当前北京时间」必须有一个<b>外部真值来源</b>，或接受「上电后从某个基准自由走时」。四种可行方案：</p>
+    <table>
+      <tr><th style="width:150px">方案</th><th>原理</th><th>优点</th><th>缺点 / 代价</th><th style="width:90px">结论</th></tr>
+      <tr>
+        <td><b>A. WiFi + SNTP</b></td>
+        <td>STA 连路由器，UDP 123 向 NTP 服务器发 48B 请求，解析 Transmit Timestamp，取 UTC 后 +8h；之后用单调时基走时，周期重同步</td>
+        <td>芯片自带 WiFi，<b>零新增硬件</b>；断电重启自动恢复；真值权威；可长期自动校正</td>
+        <td>需引入 WiFi/TCP-IP 栈，<b>内存与依赖风险最高</b>；要配置 SSID/密码；首次同步需数秒；路由器/UDP123 不通时降级</td>
+        <td><span class="gr">推荐（P1）</span></td>
+      </tr>
+      <tr>
+        <td><b>B. 编译期注入 + 单调时基</b></td>
+        <td><code>build.rs</code> 生成 <code>BUILD_EPOCH</code>（构建时刻 UTC 秒），固件把它作为上电锚点，之后靠硬件计数器走秒</td>
+        <td><b>零新依赖、零内存增量</b>，能立刻验收 UI/字库/1Hz 刷新；烧录完就是「当前」时间</td>
+        <td>断电再上电会退回构建时刻（越用越不准）；不是真值，只能作开发态/降级</td>
+        <td><span class="k">P0 采用</span></td>
+      </tr>
+      <tr>
+        <td><b>C. 外置 RTC（DS3231 等）</b></td>
+        <td>I²C 接带纽扣电池的 RTC，上电读取；可定期用 NTP 校准</td>
+        <td>断电不丢时间、不依赖网络、精度高（±2ppm）</td>
+        <td>加硬件接线（GPIO 需另选）、加驱动、需先设时；本板 GPIO 已较紧</td>
+        <td>备选</td>
+      </tr>
+      <tr>
+        <td><b>D. 串口 / BLE 授时</b></td>
+        <td>上位机或手机连上后下发 epoch</td>
+        <td>不改固件依赖、可精确设时</td>
+        <td>必须有人介入，不能自主开机显示正确时间</td>
+        <td>不选</td>
+      </tr>
+    </table>
+    <div class="note"><b>已确认（v1.1）：用户允许连接 WiFi，方案 A 作为 P1 正式采纳。</b>实施顺序仍是 B → A 分两期：P0 先把「默认作品2 + 表盘时钟 + 秒级刷新」独立验收（不碰网络栈，风险可控）；P1 只替换 <code>TimeSource</code> 实现为 SNTP，UI 层零改动。若 P1 的内存评估不过，退到 C（DS3231）或长期保留 B + 每次烧录设时。</div>
+
+    <h3>5.1 P1 依赖候选（需在原工具链上实际解析验证）</h3>
+    <table>
+      <tr><th style="width:170px">依赖</th><th>用途</th><th>备注</th></tr>
+      <tr><td><code>esp-wifi 0.15.x</code><br>（已迁移改名 <code>esp-radio</code>）</td><td>ESP32-S3 WiFi STA 驱动</td><td>features: <code>esp32s3, wifi, smoltcp, udp, dhcpv4, dns</code>；<b>版本必须与 esp-hal 1.2.2 的兼容矩阵对齐</b>，crate 已改名为 esp-radio，选型时以 crates.io 依赖表为准。需 <code>-Trom_functions.x</code> 链接脚本、<code>[profile.dev.package.esp-wifi] opt-level=3</code>、避免占用 CCOMPARE0 定时器、USB-SERIAL-JTAG 场景加 <code>phy-enable-usb</code></td></tr>
+      <tr><td><code>smoltcp</code>（由 esp-wifi 带入）</td><td>no_std UDP socket / DHCP</td><td>主循环里非阻塞 <code>poll</code>，不引 executor</td></tr>
+      <tr><td><code>sntpc 0.9/0.10</code>（可选）</td><td>封装 SNTP 请求/响应与往返延迟</td><td>no_std 可用，需实现 <code>NtpUdpSocket</code> / <code>NtpTimestampGenerator</code>；也可自写 48B 报文（见 6.2），依赖更少</td></tr>
+      <tr><td>自写最小 NTP 客户端</td><td>48B 请求 + 解析 offset 40..44</td><td><b>更推荐</b>：协议极简，避免再引一层 trait 适配；DNS 可选，服务器 IP 可直连硬编码</td></tr>
+    </table>
+    <p class="small">NTP 服务器候选：<code>ntp.aliyun.com</code>（阿里云）、<code>cn.pool.ntp.org</code>、<code>210.72.145.44</code>（国家授时中心）。IP 直连可省掉 DNS；若用域名需启用 <code>dns</code> feature。需确认网络允许出站 UDP 123。</p>
+
+    <h3>5.2 内存预算（P1 合入前必须通过）</h3>
+    <table>
+      <tr><th>占用项</th><th>当前</th><th>P1 增量</th><th>缓解手段</th></tr>
+      <tr><td><code>esp_alloc</code> 堆</td><td>96KB（Canvas 240×120×2 ≈ 57.6KB、LVGL 48KB、draw buffer 19.2KB 等）</td><td>WiFi 驱动静态 buffer + smoltcp socket buffer + 网络配置，通常需数十 KB</td><td>① 作品1 Canvas 改为切到作品2 时可释放 / 缩小到 240×100；② 有 PSRAM 则把 Canvas buffer 放 PSRAM；③ draw buffer 降到 240×20；④ 逐项实测后再定，<b>不要直接把堆调到 256KB</b>（README 坑位 11 会 DRAM 溢出）</td></tr>
+      <tr><td>Flash / App 大小</td><td>≈331KB</td><td>WiFi 驱动会显著增大</td><td>16MB Flash 足够，非瓶颈</td></tr>
+      <tr><td>CPU / 实时性</td><td>16ms 主循环</td><td>WiFi poll 必须在每轮内非阻塞返回</td><td>状态机 + 超时，禁止阻塞等包；超时 2s，重试 3 次后转降级</td></tr>
+    </table>
+
+    <!-- ============================ 6 ============================ -->
+    <h2 class="sec" id="s6">6. 详细设计</h2>
+
+    <h3 id="s61">6.1 TimeService：统一时间抽象</h3>
+    <p>一个锚点 + 一个硬件单调时基，避免反复读 RTC、也避免软件 tick 累积漂移。所有时间计算用整数，无浮点、无 libm。</p>
+<pre><code><span class="cm">// src/main.rs（建议后续拆到 src/time.rs，本文先按单文件描述）</span>
+<span class="kw">const</span> BEIJING_OFFSET_S: i64 = 8 * 3600;      <span class="cm">// UTC+8，无 DST</span>
+<span class="kw">const</span> RESYNC_INTERVAL_S: u64 = 30 * 60;      <span class="cm">// 30 分钟重同步</span>
+<span class="kw">const</span> DAY_SECONDS: i64 = 86_400;
+
+<span class="kw">struct</span> <span class="fn">TimeService</span> {
+    epoch_anchor: i64,   <span class="cm">// UTC Unix 秒（对应 anchor_us 那一刻）</span>
+    anchor_us: u64,      <span class="cm">// 硬件单调计数器读数（µs）</span>
+    synced: bool,        <span class="cm">// 是否曾成功 SNTP 授时</span>
+    last_sync_us: u64,
+    have_anchor: bool,   <span class="cm">// false → 显示 --:--:--</span>
+}
+
+<span class="kw">impl</span> TimeService {
+    <span class="kw">fn</span> <span class="fn">now_utc</span>(&amp;<span class="kw">self</span>) -&gt; i64 {
+        <span class="kw">let</span> dt = monotonic_us().wrapping_sub(<span class="kw">self</span>.anchor_us) / 1_000_000;
+        <span class="kw">self</span>.epoch_anchor + dt <span class="kw">as</span> i64
+    }
+
+    <span class="kw">fn</span> <span class="fn">now_beijing</span>(&amp;<span class="kw">self</span>) -&gt; (u8, u8, u8) {
+        <span class="kw">let</span> t = (<span class="kw">self</span>.now_utc() + BEIJING_OFFSET_S).rem_euclid(DAY_SECONDS) <span class="kw">as</span> u32;
+        ((t / 3600) <span class="kw">as</span> u8, ((t / 60) % 60) <span class="kw">as</span> u8, (t % 60) <span class="kw">as</span> u8)
+    }
+
+    <span class="cm">// SNTP 成功回调：utc_sec 与「收到响应的现在」绑定成新锚点</span>
+    <span class="kw">fn</span> <span class="fn">apply_ntp</span>(&amp;<span class="kw">mut self</span>, utc_sec: i64, now_us: u64) {
+        <span class="kw">self</span>.epoch_anchor = utc_sec; <span class="kw">self</span>.anchor_us = now_us;
+        <span class="kw">self</span>.synced = <span class="kw">true</span>; <span class="kw">self</span>.have_anchor = <span class="kw">true</span>;
+        <span class="kw">self</span>.last_sync_us = now_us;
+    }
+
+    <span class="cm">// P0 降级：构建时刻注入</span>
+    <span class="kw">fn</span> <span class="fn">set_fallback</span>(&amp;<span class="kw">mut self</span>, build_epoch: i64, now_us: u64) {
+        <span class="kw">self</span>.epoch_anchor = build_epoch; <span class="kw">self</span>.anchor_us = now_us;
+        <span class="kw">self</span>.have_anchor = <span class="kw">true</span>; <span class="kw">self</span>.synced = <span class="kw">false</span>;
+    }
+}</code></pre>
+    <p><b>单调时基</b>：用 <code>esp-hal</code> 的系统定时器 / <code>esp_hal::time::Instant</code> 提供的 64 位 µs 计数（<code>monotonic_us()</code> 为封装函数，具体 API 名以 <code>esp-hal 1.2.2</code> 为准，编译期确认）。<b>不可</b>使用 <code>loop_tick</code>（16ms 定长假设会被 SPI 刷屏、DHT11 阻塞读破坏）。</p>
+    <p><b>构建期锚点</b>（P0）：在现有 <code>build.rs</code> 末尾追加，生成到 <code>OUT_DIR</code> 并由 <code>main.rs</code> <code>include!</code>：</p>
+<pre><code><span class="cm">// build.rs（追加）</span>
+<span class="kw">use</span> std::time::{SystemTime, UNIX_EPOCH};
+<span class="kw">let</span> epoch = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+<span class="kw">let</span> out = std::path::PathBuf::from(std::env::var(<span class="st">"OUT_DIR"</span>).unwrap()).join(<span class="st">"build_time.rs"</span>);
+std::fs::write(out, format!(<span class="st">"pub const BUILD_EPOCH: u64 = {};"</span>, epoch)).unwrap();
+
+<span class="cm">// src/main.rs</span>
+<span class="kw">include!</span>(concat!(env!(<span class="st">"OUT_DIR"</span>), <span class="st">"/build_time.rs"</span>));</code></pre>
+    <div class="warn"><b>精度提示：</b><code>BUILD_EPOCH</code> 是「编译那一刻」，若编译后隔很久才烧录，显示会偏慢。P0 仅用于验收 UI；正式使用必须完成 P1。<code>build.rs</code> 写文件后 <code>cargo</code> 可能因缓存不重跑，必要时 <code>touch build.rs</code> 或在 <code>rerun-if-changed</code> 上做处理。</div>
+
+    <h3 id="s62">6.2 NTP 报文与北京时间换算</h3>
+    <table>
+      <tr><th style="width:150px">项</th><th>定义</th></tr>
+      <tr><td>请求报文</td><td>48 字节，<code>buf[0] = 0x23</code>（LI=0, VN=4, Mode=3 client），其余置 0；目标端口 UDP 123</td></tr>
+      <tr><td>响应解析</td><td>取 offset <code>40..44</code> 的 <b>Transmit Timestamp 秒</b>（大端 u32，NTP 纪元 1900-01-01）。可校验 <code>buf[0]</code> 的 Mode=4 / VN、<code>stratum</code> 非 0、以及 <code>originate timestamp</code> 是否匹配请求</td></tr>
+      <tr><td>纪元换算</td><td><code>unix_sec = ntp_sec - 2_208_988_800</code>（1900→1970 的秒差）</td></tr>
+      <tr><td>北京时间</td><td><code>bj = (unix_sec + 28_800) mod 86_400</code>；<code>HH=bj/3600</code>、<code>MM=(bj/60)%60</code>、<code>SS=bj%60</code></td></tr>
+      <tr><td>往返延迟</td><td>秒级显示可只取服务器时间戳；更严谨用 <code>offset = ((t1-t0)+(t2-t3))/2</code>，或简单加 <code>RTT/2</code>。国内 RTT 通常 &lt;100ms，对 1s 精度无影响</td></tr>
+      <tr><td>2036 回绕</td><td>NTP 32 位秒在 2036 年回绕。若需长期运行，按 era 处理：<code>ntp_sec &lt; 2_085_978_496</code> 时加 <code>2^32</code></td></tr>
+    </table>
+<pre><code><span class="kw">fn</span> <span class="fn">parse_ntp_sec</span>(pkt: &amp;[u8; 48]) -&gt; i64 {
+    <span class="kw">let</span> s = u32::from_be_bytes([pkt[40], pkt[41], pkt[42], pkt[43]]) <span class="kw">as</span> i64;
+    s - 2_208_988_800   <span class="cm">// NTP epoch → Unix epoch</span>
+}</code></pre>
+
+    <h3 id="s63">6.3 SNTP 同步状态机（P1，非阻塞）</h3>
+    <p>主循环每 16ms 调用一次 <code>time_service.poll_network(now_us)</code>，内部用状态机推进，任何状态都不得阻塞等待：</p>
+    <table>
+      <tr><th style="width:130px">状态</th><th>动作</th><th>转移条件</th></tr>
+      <tr><td><code>Idle</code></td><td>初始化 WiFi STA、读取 SSID/密码（编译期 <code>option_env!</code> 或不入库的配置文件）</td><td>凭据存在 → <code>Connecting</code>；否则 → <code>Fallback</code></td></tr>
+      <tr><td><code>Connecting</code></td><td>发起连接，累计超时 15s</td><td>拿到 IP → <code>Ready</code>；超时 → <code>Retry</code>（最多 3 次）→ <code>Fallback</code></td></tr>
+      <tr><td><code>Ready</code></td><td>发 48B NTP 请求，记录 <code>t0_us</code></td><td>→ <code>Waiting</code></td></tr>
+      <tr><td><code>Waiting</code></td><td>每轮 poll UDP socket；2s 超时</td><td>收到合法响应 → <code>Synced</code>（<code>apply_ntp</code>）；超时 → <code>Retry</code></td></tr>
+      <tr><td><code>Synced</code></td><td>本地单调时基走时；<code>now_us - last_sync_us ≥ 30min</code> 时重发请求</td><td>→ <code>Ready</code>；断网 → 保持走时（状态点变琥珀）</td></tr>
+      <tr><td><code>Fallback</code></td><td>用 <code>BUILD_EPOCH</code> / 上一次已知时间继续走时，串口打印告警</td><td>WiFi 恢复 → <code>Connecting</code></td></tr>
+    </table>
+    <ul>
+      <li><b>不回退占位符</b>：一旦有过锚点，断网仍继续走秒；仅「从未成功授时且无构建期锚点」才显示 <code>--:--:--</code>。</li>
+      <li><b>同步瞬间跳秒可接受</b>：重同步校正可能让秒位 ±1 跳一次，属正常；想更平滑可做缓慢逼近（<code>adjtime</code> 思路），P1 不必。</li>
+      <li><b>WiFi 凭据</b>：用 <code>option_env!("WIFI_SSID")</code> / <code>option_env!("WIFI_PASS")</code> 或 <code>include_str!</code> 一个 gitignore 的本地文件，禁止硬编码进仓库。</li>
+    </ul>
+
+    <h3 id="s64">6.4 开机默认作品2</h3>
+<pre><code><span class="cm">// src/main.rs —— 唯一数据源</span>
+<span class="kw">const</span> DEFAULT_WORK: Work = Work::Weather;
+
+<span class="kw">impl</span> WorkManager {
+    <span class="kw">const fn</span> <span class="fn">new</span>() -&gt; <span class="kw">Self</span> { <span class="kw">Self</span> { current: DEFAULT_WORK } }
+}
+
+<span class="cm">// build_ui() 末尾：删除 apply_work(Work::Fireworks);</span>
+<span class="cm">//   —— 只建控件，不决定显示谁</span>
+
+<span class="cm">// main()：manager 创建后立即应用，且在首次 task_handler() 之前</span>
+<span class="kw">let mut</span> manager = WorkManager::new();
+apply_work(manager.current);            <span class="cm">// 首帧即作品2（黑底）</span>
+println!(<span class="st">"WORK: boot default = {:?}"</span>, manager.current);
+
+<span class="cm">// 开机立即读一次 DHT11，避免首屏 --.- 停留 2 秒</span>
+<span class="kw">let mut</span> dht_counter: u32 = DHT_READ_INTERVAL - 1;</code></pre>
+    <p><b>为什么要把 <code>apply_work()</code> 移出 <code>build_ui()</code></b>：现状是「<code>WorkManager</code> 说默认作品1、<code>build_ui()</code> 又硬编码作品1」两处各自为政。改成 <code>DEFAULT_WORK</code> 常量 + <code>main()</code> 中统一调用后，以后换默认作品只改一行，且 <code>apply_work()</code> 里的屏幕底色切换（作品2 黑底）会在首帧前生效，避免开机瞬间白屏闪一下。</p>
+
+    <h3 id="s65">6.5 表盘时钟 UI（v1.0 原方案，显示层已被 v1.4 变更块取代）</h3>
+    <p class="small"><b>历史参考：</b>下面 <code>HH:MM:SS</code> / 1Hz 代码对应已取消的秒级时钟需求，<b>请按文首 v1.4 变更块实施三段式表盘</b>；NTP 授时与 <code>TimeService</code> 的设计仍有效。</p>
+<pre><code><span class="cm">// WorkUi：weather_title → clock_value（语义更准确）</span>
+<span class="kw">struct</span> WorkUi {
+    fw_canvas: *<span class="kw">mut</span> lvgl_sys::lv_obj_t,
+    fw_title:  *<span class="kw">mut</span> lvgl_sys::lv_obj_t,
+    fw_btn:    *<span class="kw">mut</span> lvgl_sys::lv_obj_t,
+    weather_bg: *<span class="kw">mut</span> lvgl_sys::lv_obj_t,
+    clock_value: *<span class="kw">mut</span> lvgl_sys::lv_obj_t,   <span class="cm">// ← 原 weather_title</span>
+    temp_label: *<span class="kw">mut</span> lvgl_sys::lv_obj_t,
+    temp_value: *<span class="kw">mut</span> lvgl_sys::lv_obj_t,
+    hum_label:  *<span class="kw">mut</span> lvgl_sys::lv_obj_t,
+    hum_value:  *<span class="kw">mut</span> lvgl_sys::lv_obj_t,
+}
+
+<span class="cm">// build_ui()：作品2 顶部，替换原「实时监测」Label</span>
+<span class="kw">let mut</span> clock = Label::new()?;
+clock.set_align(Align::Center, 0, -65)?;      <span class="cm">// 沿用标题槽位</span>
+clock.set_size(200, 40)?;                    <span class="cm">// 28px × 8 字符约 112px，居中放得下</span>
+<span class="kw">let</span> clock_obj = clock.raw()?.as_ptr() <span class="kw">as</span> *<span class="kw">mut</span> lvgl_sys::lv_obj_t;
+<span class="kw">let</span> placeholder = CString::new(<span class="st">"--:--:--"</span>).unwrap();
+<span class="kw">unsafe</span> { cnfont_num_setup(clock_obj, placeholder.as_ptr(), rgb565(0x40, 0xE0, 0xFF)) };
+
+<span class="cm">// 每秒（且仅整秒变化时）调用</span>
+<span class="kw">fn</span> <span class="fn">update_clock</span>(h: u8, m: u8, s: u8) {
+    <span class="kw">let</span> ui = <span class="kw">unsafe</span> { WORK_UI.as_ref().expect(<span class="st">"UI not built"</span>) };
+    <span class="kw">let mut</span> buf: HString&lt;16&gt; = HString::new();
+    <span class="kw">let</span> _ = write!(buf, <span class="st">"{:02}:{:02}:{:02}"</span>, h, m, s);
+    <span class="kw">let</span> c = CString::new(buf.as_str()).unwrap();
+    <span class="kw">unsafe</span> { cnfont_num_setup(ui.clock_value, c.as_ptr(), rgb565(0x40, 0xE0, 0xFF)) };
+}</code></pre>
+    <ul>
+      <li><b>字库覆盖检查（v1.0 结论，v1.3 起已失效）</b>：<code>font_num.c</code> 的 symbols 为 <code>0123456789℃%.-:</code>，<code>HH:MM:SS</code> 与 <code>--:--:--</code> 全部命中 → 该结论<b>仅对秒级时钟成立</b>。v1.3 的中文星期「周一~周日」在两份字库里都缺字，必须新生成小字库，详见文首 v1.3 变更块。</li>
+      <li><b>不要动 <code>font_cn.c</code></b>：「实时监测」四个字留在字库里不影响体积到不可接受的程度，且保留未来切回中文标题的余地。若采用方案 B（加「北京时间」中文标签），才需要 <code>--symbols</code> 补「北」「京」「间」并按 README 流程重接辅助函数。</li>
+      <li><b>刷新频率</b>：1Hz 一次 <code>cnfont_num_setup</code>（内部 <code>lv_label_set_text</code> + 字体/颜色设置），相对 16ms 主循环开销可忽略；<code>cnfont_num_setup</code> 每次都重设样式属性略冗余，可后续在 C 侧拆出 <code>cnfont_num_set_text()</code>，P0 不必优化。</li>
+      <li><b>切屏回刷</b>：从作品1 短按切回作品2 时，把 <code>last_shown_sec</code> 置为哨兵值或立即调用一次 <code>update_clock()</code>，避免最多 1 秒显示旧时间。</li>
+      <li><b>同步状态点（可选）</b>：在 <code>build_ui()</code> 里加一个 8px 圆形 <code>lv_obj</code>（<code>set_style_radius</code>），颜色随 <code>TimeService.synced</code> 在绿 <code>#00FF4C</code> / 琥珀 <code>#FFD166</code> 间切换，只在状态变化时更新。不进 P0 必需范围。</li>
+    </ul>
+
+    <h3 id="s66">6.6 主循环改造</h3>
+<pre><code><span class="kw">let mut</span> time_service = TimeService::init();   <span class="cm">// P0: set_fallback(BUILD_EPOCH)</span>
+<span class="kw">let mut</span> last_shown_sec: i64 = i64::MIN;
+
+<span class="kw">loop</span> {
+    delay.delay_millis(16);
+    lvgl::tick_inc(Duration::from_millis(16));
+    loop_tick = loop_tick.wrapping_add(1);
+    <span class="kw">let</span> now_us = monotonic_us();
+
+    <span class="cm">// ① P1：非阻塞推进 WiFi/SNTP 状态机（P0 为空实现）</span>
+    time_service.poll_network(now_us);
+
+    <span class="cm">// ② 整秒变化才刷新时钟（1Hz），与 60FPS 帧率解耦</span>
+    <span class="kw">let</span> sec = time_service.now_utc();
+    <span class="kw">if</span> sec != last_shown_sec {
+        last_shown_sec = sec;
+        <span class="kw">if</span> manager.current == Work::Weather &amp;&amp; time_service.have_anchor {
+            <span class="kw">let</span> (h, m, s) = time_service.now_beijing();
+            update_clock(h, m, s);
+        }
+    }
+
+    <span class="cm">// ③ BOOT 扫描（不变）；切到 Weather 时强制回刷时钟</span>
+    <span class="cm">// ④ DHT11 每 ~2s 读取（不变，开机首轮立即读）</span>
+    <span class="cm">// ⑤ 烟花动画 / render_fireworks（不变）</span>
+    lvgl::task_handler();
+}</code></pre>
+    <p>注意：<code>time_service.poll_network()</code> 必须<b>无阻塞</b>；任何 <code>delay_ms</code> 等待网络响应都会让 16ms 帧率和 LVGL tick 失真，甚至让秒位停顿。所有等待用「状态 + 超时时间戳」表达。</p>
+
+    <!-- ============================ 7 ============================ -->
+    <h2 class="sec" id="s7">7. 代码改动清单</h2>
+    <table>
+      <tr><th style="width:190px">文件</th><th>位置</th><th>改动</th><th style="width:80px">期次</th></tr>
+      <tr><td><code>src/main.rs</code></td><td>常量区</td><td>新增 <code>DEFAULT_WORK</code>、<code>BEIJING_OFFSET_S</code>、<code>RESYNC_INTERVAL_S</code>、<code>DAY_SECONDS</code></td><td>P0</td></tr>
+      <tr><td><code>src/main.rs</code></td><td><code>WorkManager::new()</code></td><td><code>Fireworks</code> → <code>DEFAULT_WORK</code></td><td>P0</td></tr>
+      <tr><td><code>src/main.rs</code></td><td><code>build_ui()</code> 末尾</td><td>删除 <code>apply_work(Work::Fireworks)</code></td><td>P0</td></tr>
+      <tr><td><code>src/main.rs</code></td><td><code>main()</code></td><td><code>manager</code> 创建后 <code>apply_work(manager.current)</code>；<code>dht_counter</code> 初值提前；初始化 <code>TimeService</code> 与 <code>last_shown_sec</code></td><td>P0</td></tr>
+      <tr><td><code>src/main.rs</code></td><td><code>WorkUi</code></td><td><code>weather_title</code> → <code>clock_value</code></td><td>P0</td></tr>
+      <tr><td><code>src/main.rs</code></td><td><code>build_ui()</code> 作品2</td><td>标题 Label 改数字 Label（<code>cnfont_num_setup</code>、占位 <code>--:--:--</code>、<code>set_size(200,40)</code>）</td><td>P0</td></tr>
+      <tr><td><code>src/main.rs</code></td><td><code>apply_work()</code></td><td>隐藏列表字段同步；切到 Weather 时置 <code>last_shown_sec</code> 哨兵</td><td>P0</td></tr>
+      <tr><td><code>src/main.rs</code></td><td>新函数</td><td><code>update_clock()</code>、<code>TimeService</code>、<code>monotonic_us()</code>、<code>parse_ntp_sec()</code>（P1）</td><td>P0/P1</td></tr>
+      <tr><td><code>src/main.rs</code></td><td>主循环</td><td>插入 <code>poll_network()</code> 与整秒检测；保持既有 BOOT / DHT / 烟花顺序</td><td>P0</td></tr>
+      <tr><td><code>build.rs</code></td><td>末尾</td><td>生成 <code>OUT_DIR/build_time.rs</code>（<code>BUILD_EPOCH</code>），保持现有 <code>cc::Build</code> 字库编译逻辑不变</td><td>P0</td></tr>
+      <tr><td><code>fonts/font_num.c</code></td><td>—</td><td><b>不改</b>（字符已覆盖）</td><td>—</td></tr>
+      <tr><td><code>fonts/font_cn.c</code></td><td>—</td><td><b>不改</b>（方案 A）；仅方案 B 才重生成并补「北」「京」「间」</td><td>—</td></tr>
+      <tr><td><code>Cargo.toml</code> / <code>.cargo/config.toml</code></td><td>依赖 / rustflags</td><td>P1 增 WiFi 栈依赖、<code>-Trom_functions.x</code>、<code>opt-level=3</code>、<code>phy-enable-usb</code> 评估</td><td>P1</td></tr>
+      <tr><td><code>preview.html</code></td><td>Tab2 / JS</td><td>默认 Tab2、顶部极简日期 + 底部时分秒（冒号闪烁）、新增样式与导出项（<b>已实施</b>，见第 8 章）</td><td>P0</td></tr>
+      <tr><td><code>README.md</code></td><td>第 4.4 / 5 / 8 节</td><td>更新「开机默认作品2」、时钟说明、字库命令、新增坑位（时基、WiFi 内存、字库 <code>:</code>）</td><td>P0/P1</td></tr>
+    </table>
+    <div class="note"><b>建议拆分：</b>P1 时把 <code>TimeService</code> / NTP 状态机移到 <code>src/time.rs</code>、<code>src/net.rs</code>，<code>main.rs</code> 只保留编排，避免主文件继续膨胀（现已 757 行）。</div>
+
+    <!-- ============================ 8 ============================ -->
+    <h2 class="sec" id="s8">8. preview.html 同步（v1.4 已实施）</h2>
+    <p><b>状态：已完成，直接打开根目录 <code>preview.html</code> 即可查看。</b>实现文首 v1.4 变更块的三段式布局。原有 CSS 体系（圆屏 / <code>.panel2</code> / <code>.wtitle</code> / <code>.clabel</code> / <code>.cvalue</code>）完全保留，新增 <code>.datebar</code> / <code>.timebar</code> / <code>.colon</code> 与 select 样式。</p>
+    <table>
+      <tr><th style="width:180px">位置</th><th>实际改动</th></tr>
+      <tr><td>初始化</td><td><code>let tab = 2;</code>、<code>tab2</code> 加 <code>active</code>、<code>ctrl2</code> 显示、<code>ctrl1</code> 隐藏 —— 打开即作品2</td></tr>
+      <tr><td><code>render()</code> Tab2</td><td><code>dateBarHtml(titleTop)</code> 生成顶部极简日期（12px / <code>#7FD4E8</code> / <code>top ≈ 17px</code>），<code>timeBarHtml()</code> 生成底部时间（22px / <code>#40E0FF</code> / <code>top=138px</code>）；中间温湿度两列与全部配色不变</td></tr>
+      <tr><td>时间结构</td><td><code>&lt;span id="t_hh"&gt;…&lt;/span&gt; + &lt;span class="colon"&gt;:&lt;/span&gt; + …</code> 共 5 个 span；两个冒号独立控 <code>.off</code>（<code>opacity .12</code>，<code>transition .12s</code>），保留占位不跳字</td></tr>
+      <tr><td>新增控件组</td><td>「顶部日期条」4 档内容 / 字号 / 颜色；「底部时间」字号 16~32px、Y 120~155px、颜色、冒号模式（两个都闪 / 只闪第一个 / 常亮）</td></tr>
+      <tr><td>日期 / 时间计算</td><td>日期 <code>Intl('en-US', Asia/Shanghai, weekday:'short')</code> + <code>WEEK_CN</code>；时间 <code>Intl('en-GB', Asia/Shanghai, hourCycle:'h23')</code> 取时分秒。均不出现「北京时间」字样</td></tr>
+      <tr><td>定时刷新</td><td><b>单 <code>setInterval(..., 1000)</code></b>：每整秒改 <code>HH/MM/SS</code> 文本 + 冒号 class（奇数秒灭 / 偶数秒亮），日期仅在跨天变化时改文本；不重建屏幕 DOM</td></tr>
+      <tr><td><code>exportCfg()</code></td><td>作品2 导出文本追加「顶部内容 / 字号 / 颜色」与「底部时间 HH:MM:SS / 字号 / Y / 颜色 / 冒号模式」</td></tr>
+      <tr><td>说明文案</td><td>hint 与 caption 更新为「默认作品2 / 顶部极简日期 + 底部走秒时间（冒号闪烁）」</td></tr>
+    </table>
+    <p class="small"><b>实测（2026-11-30，无头 Chrome）：</b>DOM 渲染 <code>11.30  周一</code>（top 17px / 12px）与 <code>23:52:43</code>（top 138px / 22px）；奇数秒两个 <code>.colon</code> 带 <code>off</code> class、偶数秒恢复；亮态下冒号清晰，时间与上方数值无重叠、不被圆屏裁剪；JS 语法与标签平衡校验通过。</p>
+
+    <!-- ============================ 9 ============================ -->
+    <h2 class="sec" id="s9">9. 验证与验收</h2>
+    <h3>9.1 三层验证（沿用 README 第 4 章）</h3>
+    <table>
+      <tr><th style="width:110px">层级</th><th>方法</th><th>通过标准</th></tr>
+      <tr><td>编译层</td><td>在 <b>macOS 当前工作区</b>按第 13.2 节覆盖环境变量后执行 <code>cargo build --release</code>（已实测通过，13.68s；直接编译会因 Windows 路径残留而失败）</td><td>通过；仅有 RWX 段与 <code>static mut</code> 警告；ELF 572K，App 大小与 331KB 基线可比</td></tr>
+      <tr><td>串口层</td><td>115200 抓日志（COM3）</td><td>出现 <code>WORK: boot default = Weather</code>、<code>CLOCK: 22:40:12 (UTC+8, synced=true/false)</code>、<code>DHT11: temperature=26.5C humidity=40.7%</code>；无 <code>read failed</code> 持续增长</td></tr>
+      <tr><td>屏幕层</td><td>断电重上电（不是只按复位），目视</td><td>首屏黑底 + 面板 + 顶部极简日期 + 温湿度两列 + <b>底部 22px 时分秒</b>；秒位每秒跳、两个冒号每秒亮 / 灭；与手机北京时间一致；不出现「北京时间」字样；无白屏闪烁</td></tr>
+    </table>
+    <h3>9.2 专项检查表</h3>
+    <ol>
+      <li><b>默认态</b>：连续 3 次断电重上电，每次首屏都是作品2。</li>
+      <li><b>秒精度</b>：录屏 60s，确认 60 次跳变且间隔均匀；跑 10 分钟后与标准时间比对 ≤1s（P0 构建期锚点下，误差来自「编译→烧录」间隔，属预期）。</li>
+      <li><b>P1 授时</b>：上电后 15s 内串口打印 <code>SNTP synced, unix=..., bj=HH:MM:SS</code>；断网 5 分钟仍连续走秒；恢复后下一次重同步校正；路由器重启后能自动重连。</li>
+      <li><b>回归</b>：短按 BOOT 切到作品1 → 长按放烟花 → 再短按切回作品2，时钟在 1s 内显示正确；温湿度仍每 2s 更新且保留一位小数。</li>
+      <li><b>刷新开销</b>：串口统计 <code>update_clock</code> 调用次数 ≈ 1 次/秒（不是 60 次/秒）；屏幕无整屏闪烁。</li>
+      <li><b>字体</b>：<code>:</code>、<code>-</code>、全部数字正常显示（不是方框/空白）；若出现方框，先查 <code>font_num.c</code> 是否被换成压缩格式（<code>bitmap_format</code> 必须为 0）。</li>
+    </ol>
+    <h3>9.3 常见失败定位</h3>
+    <table>
+      <tr><th style="width:230px">现象</th><th>原因 / 处理</th></tr>
+      <tr><td>上电仍是作品1 / 先白后黑</td><td><code>build_ui()</code> 里残留 <code>apply_work(Work::Fireworks)</code>；或 <code>apply_work</code> 未在首帧前调用</td></tr>
+      <tr><td>时钟不动 / 秒位乱跳</td><td>误用 <code>loop_tick</code> 当时基；或 <code>poll_network()</code> 阻塞超过 1s；或 <code>last_shown_sec</code> 未更新</td></tr>
+      <tr><td>显示 <code>--:--:--</code> 不变</td><td><code>have_anchor=false</code>：P0 检查 <code>BUILD_EPOCH</code> 是否生成；P1 检查 WiFi 凭据 / UDP 123 / NTP 响应合法性</td></tr>
+      <tr><td>冒号或数字成方框</td><td><code>font_num.c</code> 的 symbols 缺 <code>:</code>，或字库被生成为压缩格式（缺 <code>--no-compress</code>）</td></tr>
+      <tr><td>P1 链接失败 / DRAM 溢出</td><td>WiFi 栈内存超预算；按 5.2 裁剪 Canvas / draw buffer，勿直接把堆调到 256KB</td></tr>
+      <tr><td>时间差 8 小时</td><td>忘记 <code>+28800</code>，或把 NTP 时间戳直接当北京时间</td></tr>
+      <tr><td>时间差几小时但不固定</td><td>把 <code>BUILD_EPOCH</code>（构建时刻）当真值；编译与烧录间隔过长，需完成 P1</td></tr>
+    </table>
+
+    <!-- ============================ 10 ============================ -->
+    <h2 class="sec" id="s10">10. 风险与坑位</h2>
+    <table>
+      <tr><th style="width:180px">风险</th><th>影响</th><th>缓解</th></tr>
+      <tr><td><b>P1 内存不足</b>（最高）</td><td>96KB 堆已被 Canvas/LVGL 占用，WiFi 栈可能撑爆 DRAM，链接报 <code>region DRAM0_0 overflowed</code></td><td>P0 先落地不碰网络；P1 前做内存预算实測；裁剪 Canvas / draw buffer；有 PSRAM 则外置；严禁盲调堆到 256KB（README 坑位 11）</td></tr>
+      <tr><td>WiFi 栈与现有工具链兼容</td><td><code>esp-wifi</code> 已改名 <code>esp-radio</code>，版本需与 <code>esp-hal 1.2.2</code> 匹配；Xtensa <code>-mlongcalls</code>、<code>-Trom_functions.x</code>、<code>opt-level=3</code> 缺一不可</td><td>在独立分支试编译，先跑官方 <code>wifi</code> / <code>dhcp</code> example 再合入；保留 P0 版本可随时回退</td></tr>
+      <tr><td>时基漂移</td><td>用 16ms 循环计数会随 SPI 刷屏/DHT 阻塞累积误差</td><td>一律用硬件单调 µs；30min 重同步</td></tr>
+      <tr><td>字库重生成踩坑</td><td><code>lv_font_conv</code> 默认 RLE 压缩，本项目 <code>LV_USE_FONT_COMPRESSED=0</code> 会「汉字隐形」；重生成还会冲掉 C 辅助函数块</td><td>方案 A 干脆不重生成；确需重生成必须 <code>--no-compress</code> 并把辅助函数接回 <code>#endif</code> 前</td></tr>
+      <tr><td>CString / heapless 分配</td><td>1Hz 分配小字符串，堆碎片可忽略，但 <code>HString&lt;16&gt;</code> 长度要够（8 字符 + NUL 足够）</td><td>沿用 <code>update_weather_values()</code> 已验证的写法</td></tr>
+      <tr><td>首屏白闪 / 默认态不一致</td><td>两处硬编码默认值 + 屏幕底色随作品切换</td><td><code>DEFAULT_WORK</code> 单一数据源 + 首帧前 <code>apply_work()</code></td></tr>
+      <tr><td>SSID/密码泄漏</td><td>硬编码进仓库</td><td><code>option_env!</code> / gitignore 的本地配置文件</td></tr>
+      <tr><td>NTP 不可用</td><td>UDP 123 被网络策略拦截、DNS 失败</td><td>IP 直连 + 多服务器候选；超时降级本地走时 + 状态点提示</td></tr>
+      <tr><td>macOS 编译 / 烧录环境</td><td><code>.cargo/config.toml</code> 里 <code>LIBCLANG_PATH</code> / <code>BINDGEN_EXTRA_CLANG_ARGS</code> 是 Windows 绝对路径，直接编译报 <code>Unable to find libclang</code>；本机原先也没有 espflash</td><td><b>已解决（v1.2 实测）</b>：按 13.2 用 shell 环境变量覆盖 + PATH 加 GCC bin，编译通过；espflash 4.7.0 已安装并对 <code>/dev/cu.usbmodem101</code> 完成 <code>board-info</code> 识别。仓库文件仍未改动</td></tr>
+    </table>
+    <div class="risk"><b>不建议做的事：</b>不要为了「看起来更像表盘」在 P0 同时引入刻度环、指针动画、Canvas 重绘和双色秒位 —— 当前 Canvas 只剩作品1 在用，新增全屏动画会直接撞上堆预算。先把「默认作品2 + 走秒时钟」这条最小链路跑通。</div>
+
+    <!-- ============================ 11 ============================ -->
+    <h2 class="sec" id="s11">11. 实施计划</h2>
+    <table>
+      <tr><th style="width:80px">期次</th><th>交付内容</th><th>依赖</th><th>完成判定</th></tr>
+      <tr>
+        <td><b>P0</b><br>最小闭环</td>
+        <td>① <code>DEFAULT_WORK=Weather</code> + <code>apply_work()</code> 时机修正；② 时钟 Label 与 <code>update_clock()</code>；③ <code>build.rs</code> 注入 <code>BUILD_EPOCH</code> + <code>TimeService</code>（降级锚点）；④ 主循环 1Hz 刷新；⑤ 开机立即读 DHT；⑥ <code>preview.html</code> 默认 Tab2 + 实时北京时钟；⑦ README 同步</td>
+        <td>无新依赖，不动字库、不动网络栈</td>
+        <td>上电即作品2；<code>HH:MM:SS</code> 每秒跳；短按切换 / 长按烟花 / 温湿度全部回归通过</td>
+      </tr>
+      <tr>
+        <td><b>P1</b><br>真值授时</td>
+        <td>① 独立分支评估 WiFi 栈内存与依赖版本；② <code>src/net.rs</code> 状态机 + 最小 NTP 客户端（或 <code>sntpc</code>）；③ <code>TimeService::apply_ntp()</code> 替换锚点；④ 30min 重同步、断网降级、状态点；⑤ 串口日志与验收</td>
+        <td>用户已确认允许连 WiFi；凭据按 13.5 注入、可用 UDP 123（2.4GHz）、内存预算通过</td>
+        <td>与标准北京时间误差 ≤1s、日期跨零点正确；冒号 1Hz 闪烁；断网 5min 连续走秒；恢复后自动校正</td>
+      </tr>
+      <tr>
+        <td><b>P2</b><br>可选增强</td>
+        <td>日期 / 星期、双色秒位、中文「北京时间」标签（补字库）、DS3231 掉电保时、NVS/Flash 保存上次时间、表盘刻度环</td>
+        <td>P1 稳定 + 内存余量</td>
+        <td>按需求单独立项</td>
+      </tr>
+    </table>
+    <p class="small">每期完成后按 README 第 3 章「编译 → 烧录 → 断电重上电」走一遍，并更新 README 验证清单与坑位编号。</p>
+
+    <!-- ============================ 12 ============================ -->
+    <h2 class="sec" id="s12">12. 已确认事项与剩余问题（v1.4）</h2>
+    <table>
+      <tr><th style="width:190px">事项</th><th>结论</th></tr>
+      <tr><td>表盘 HTML 基线</td><td><span class="gr">已确认</span>：就是根目录 <code>preview.html</code>，样式基线锁定第 3.1 节参数表，不再有歧义。</td></tr>
+      <tr><td>接入 WiFi</td><td><span class="gr">已确认允许</span>：P1 正式采用 WiFi + SNTP 授时；P0 仍先用构建期锚点独立跑通 UI，避免网络栈与界面改动耦合。</td></tr>
+      <tr><td>编译烧录环境</td><td><span class="gr">已确认迁移到这台 Mac，并已打通</span>：Xtensa 工具链已装、编译实测通过、espflash 4.7.0 已装、板子已被识别为 ESP32-S3（16MB Flash / 支持 WiFi）。编译、镜像校验、实际 flash 写入与串口启动日志验证均已实测通过，完整步骤见第 13 章。</td></tr>
+      <tr><td>WiFi 凭据</td><td><span class="gr">已提供（v1.3）</span>：用户直接给出了 2.4GHz SSID 与密码，已落地到项目根目录 <code>.env.local</code>（<code>chmod 600</code> + <code>.gitignore</code>，明文不进仓库、文档不回显）；<code>OU2G</code> 也在这台 Mac 的已知网络列表里，系统可见 2GHz 信道。P1 编译时 <code>source .env.local</code> 注入即可，详见 13.5。</td></tr>
+    </table>
+    <p><b>剩余待定（不影响开工）：</b></p>
+    <ol>
+      <li><span class="gr">已确认（v1.4）</span>：顶部极简日期 <code>11.30  周一</code>，底部 <code>HH:MM:SS</code> 且冒号每秒闪；<code>preview.html</code> 已按此实施并可实时预览。</li>
+      <li><b>日期格式已定极简</b>：<code>11.30  周一</code>；预览左栏仍可临时切到带年份版本对比。</li>
+      <li><b>字库方案</b>：推荐新生成 12~14px 小字库（含 <code>周一二三四五六日</code>）；若坚持零字库改动，星期只能改用数字 / 图标表示，需你拍板。</li>
+      <li><span class="gr">已确认（v1.7）</span>：三段式表盘、冒号两闪、定稿参数、默认作品2、<b>WiFi + SNTP 授时</b>全部实现并烧录实测通过。剩余：可选的状态点 / 断网 UI 提示、长期运行观察。</li>
+    </ol>
+
+    <!-- ============================ 13 ============================ -->
+    <h2 class="sec" id="s13">13. Mac 编译烧录迁移 + WiFi 凭据注入</h2>
+
+    <h3>13.1 实测结论（2026-11-30 23:05，本机 macOS）</h3>
+    <table>
+      <tr><th style="width:240px">检查项</th><th>实测结果</th></tr>
+      <tr><td>Xtensa Rust 工具链</td><td><span class="gr">已装好</span>：<code>rustup toolchain list</code> 有 <code>esp (active)</code>，<code>rustc 1.97.0-nightly (1.97.0.0)</code>，支持 <code>xtensa-esp32s3-none-elf</code>；GCC 16.1.0 与 libclang 21.1.3 都在 <code>~/.rustup/toolchains/esp/</code> 下。<b>不需要重装 espup / 工具链。</b></td></tr>
+      <tr><td>直接 <code>cargo build --release</code></td><td><span class="pk">失败</span>：<code>bindgen 0.64</code> 报 <code>Unable to find libclang ... LIBCLANG_PATH</code>。根因是 <code>.cargo/config.toml</code> 里 <code>LIBCLANG_PATH</code> / <code>BINDGEN_EXTRA_CLANG_ARGS</code> 仍是 <code>C:\Users\Archimedes\...</code>。</td></tr>
+      <tr><td>覆盖环境变量后编译</td><td><span class="gr">成功</span>：<code>Finished release in 13.68s</code>，产出 <code>gc9a01-esp32s3</code>（572K ELF），仅有 RWX 段与 <code>static mut</code> 引用警告（README 已知，可忽略）。</td></tr>
+      <tr><td><code>espflash</code></td><td><span class="gr">已装好 v4.7.0</span>：<code>cargo +stable install espflash --locked --version 4.7.0 --target aarch64-apple-darwin</code> 在 12m02s 后完成，安装到 <code>~/.cargo/bin/espflash</code>，<code>espflash --version</code> 返回 <code>espflash 4.7.0</code>。<b>原「唯一缺口」已补齐。</b></td></tr>
+      <tr><td>串口 / 开发板探测</td><td><span class="gr">已连接且已识别</span>：<code>/dev/cu.usbmodem101</code>（USB Serial/JTAG，对应原 Windows COM3）。<code>espflash board-info --port /dev/cu.usbmodem101</code> 只读探测成功：<code>esp32s3 rev v0.2</code>、<code>16MB Flash</code>、<code>40MHz</code>、<code>Features: WiFi, BLE, Embedded Flash</code>、MAC <code>8c:45:98:8f:09:4c</code>、Secure Boot / Flash Encryption 均关闭。<b>芯片具备 WiFi，P1 硬件条件成立。</b></td></tr>
+      <tr><td>编译产物</td><td><code>target/xtensa-esp32s3-none-elf/release/gc9a01-esp32s3</code>（ELF，espflash 直接吃它生成镜像）；<code>.bin</code> 不必手动处理。</td></tr>
+    </table>
+    <div class="note"><b>一句话：编译迁移 = 覆盖 2 个路径变量 + 把 GCC bin 加进 PATH；烧录迁移 = 装 espflash + 端口从 COM3 换成 /dev/cu.usbmodem101。</b>仓库文件可以一行不改。<br><b>v1.2 状态：</b>工具链、编译、espflash、板子识别四项均已实测通过；<b>尚未执行实际 <code>flash</code> 写入</b>（烧录会覆盖芯片固件，需你确认后再做），因此 13.6 第 ① 步还剩最后一次端到端烧录验证。</div>
+
+    <h3>13.2 方案 A（推荐，仓库零改动）：用 shell 环境变量覆盖</h3>
+    <p>Cargo 的 <code>[env]</code> 默认 <code>force = false</code>，<b>shell 中已存在的同名环境变量优先</b>。所以在 Mac 上导出下面这段即可覆盖 Windows 路径，Windows 机器保留原配置照旧，两边互不干扰。建议写进 <code>~/.zshrc</code> 或存成 <code>scripts/env-mac.sh</code> 后 <code>source</code>。</p>
+<pre><code><span class="cm"># macOS：Xtensa 工具链环境变量（写入 ~/.zshrc 或每次手动 source）</span>
+<span class="kw">export</span> ESP=<span class="st">"$HOME/.rustup/toolchains/esp"</span>
+<span class="kw">export</span> GCC=<span class="st">"$ESP/xtensa-esp-elf/esp-16.1.0_20260609/xtensa-esp-elf"</span>
+<span class="kw">export</span> CLANG=<span class="st">"$ESP/xtensa-esp32-elf-clang/esp-21.1.3_20260408/esp-clang"</span>
+<span class="kw">export</span> PATH=<span class="st">"$GCC/bin:$PATH"</span>
+<span class="kw">export</span> LIBCLANG_PATH=<span class="st">"$CLANG/lib"</span>
+<span class="kw">export</span> BINDGEN_EXTRA_CLANG_ARGS=<span class="st">"--sysroot=$GCC -isystem $GCC/xtensa-esp-elf/include -isystem $GCC/lib/gcc/xtensa-esp-elf/16.1.0/include"</span>
+<span class="kw">export</span> CROSS_COMPILE=xtensa-esp32s3-elf-   <span class="cm"># 与仓库原值相同，可不改</span>
+
+<span class="kw">cd</span> ~/Desktop/codes/lvgl
+cargo build --release</code></pre>
+    <ul>
+      <li><b>为什么还要 PATH</b>：只覆盖 <code>LIBCLANG_PATH</code> 后 bindgen 能过，但链接期会报 <code>linker xtensa-esp32s3-elf-gcc not found</code>；必须让 <code>$GCC/bin</code> 在 PATH 里。这两步都已实测。</li>
+      <li><code>CFLAGS_xtensa_esp32s3_none_elf = "-mlongcalls"</code> 与 <code>build-std</code>、<code>rustflags</code> 都是平台无关的，<b>保持仓库原样</b>。</li>
+      <li>若换工具链版本（GCC / clang 目录里的日期版本号变了），只需改 <code>GCC</code> / <code>CLANG</code> 两行；可用 <code>find ~/.rustup/toolchains/esp -name libclang.dylib</code> 定位。</li>
+    </ul>
+
+    <h3>13.3 方案 B（备选，单机最省事）：直接改仓库配置</h3>
+    <p>把 <code>.cargo/config.toml</code> 的 <code>[env]</code> 里两条 Windows 路径改成本机值：</p>
+<pre><code>LIBCLANG_PATH = <span class="st">"/Users/tom/.rustup/toolchains/esp/xtensa-esp32-elf-clang/esp-21.1.3_20260408/esp-clang/lib"</span>
+BINDGEN_EXTRA_CLANG_ARGS = <span class="st">"--sysroot=/Users/tom/.rustup/toolchains/esp/xtensa-esp-elf/esp-16.1.0_20260609/xtensa-esp-elf -isystem ..."</span>
+<span class="cm"># 并把 $GCC/bin 加进 PATH（或写进 ~/.zshrc）</span></code></pre>
+    <p>改动前把原文件另存为 <code>.cargo/config.windows.toml.txt</code>（cargo 不会自动读取该文件名），切回 Windows 时替换回来。<b>缺点</b>：仓库里又出现机器专属绝对路径，两台机器来回改容易出错；因此优先方案 A。</p>
+
+    <h3>13.4 烧录迁移：装 espflash + 换端口 <span class="tag green" style="vertical-align:middle">已实测</span></h3>
+<pre><code><span class="cm"># ① 安装 espflash（务必在项目目录外执行，并用 +stable：</span>
+<span class="cm">#    项目 .cargo/config.toml 有 [build] target = xtensa...，在目录内会把 host 工具交叉编译）</span>
+<span class="cm">#    已执行完成：Finished release in 12m 02s → Installed package `espflash v4.7.0`</span>
+(cd /tmp &amp;&amp; cargo +stable install espflash --locked --version 4.7.0 --target aarch64-apple-darwin)
+
+<span class="cm"># ② 确认芯片与端口（只读，已实测通过）</span>
+espflash board-info --port /dev/cu.usbmodem101
+<span class="cm"># → Chip type: esp32s3 (revision v0.2) / Flash size: 16MB</span>
+<span class="cm"># → Features: WiFi, BLE, Embedded Flash / MAC: 8c:45:98:8f:09:4c</span>
+
+<span class="cm"># ③ 烧录（用 ELF，espflash 自动处理 bootloader / 分区表 / app descriptor）</span>
+espflash flash --port /dev/cu.usbmodem101 --after hard-reset \
+  target/xtensa-esp32s3-none-elf/release/gc9a01-esp32s3
+
+<span class="cm"># ④ 串口日志（115200），或第 ③ 步直接加 --monitor</span>
+espflash monitor --port /dev/cu.usbmodem101</code></pre>
+    <p>想继续用 <code>cargo run --release</code>，把 <code>.cargo/config.toml</code> 的 runner 改成 <code>espflash flash --port /dev/cu.usbmodem101 --monitor</code> 即可（同样建议用方案 A 的环境变量思路，不要写死端口到共享配置时可用 <code>ESPFLASH_PORT</code> 之类变量）。烧录后按 README 惯例<b>断电再重新上电</b>，不要只按复位键。</p>
+    <p class="small"><b>已不需要：</b><code>cargo install</code> 已于本次迁移完成（4.7.0）。仅在换机 / 重装系统时才需要重做；若届时网络慢导致下载超时，可从 esp-rs/espflash 的 GitHub Releases 下载 <code>aarch64-apple-darwin</code> 预编译包解压到 <code>~/.cargo/bin</code>；或改在原 Windows 机器用已装好的 espflash 4.7.0 烧录（Mac 只负责编译，把 ELF 拷过去）。</p>
+
+    <h3>13.5 WiFi 信息在哪、怎么注入固件</h3>
+    <table>
+      <tr><th style="width:210px">查找位置</th><th>结果</th><th>能否直接给固件用</th></tr>
+      <tr><td>本项目 / <code>Cargo.toml</code> / <code>src/</code></td><td>无任何 WiFi 配置（当前固件从未引入网络栈）</td><td>—</td></tr>
+      <tr><td>Git 全部历史（<code>git log -S SSID</code>）</td><td>无记录</td><td>—</td></tr>
+      <tr><td>历史会话 / 工作区记忆 / 资料库</td><td>无 SSID 或密码记录</td><td>—</td></tr>
+      <tr><td>macOS 系统钥匙串</td><td><b>确实保存过 WiFi 信息</b>：<code>security find-generic-password -D "AirPort network password"</code> 能查到系统钥匙串中的 AirPort 密码条目；<code>networksetup -listpreferredwirelessnetworks en0</code> 可列出已知网络名称</td><td><span class="pk">不能</span>：那是给 Mac 自己连网用的，固件在另一块芯片上，必须把值取出来显式注入</td></tr>
+      <tr><td>ESP32-S3 芯片 NVS 分区</td><td>无法确认；本项目一直是 <code>esp-hal</code> 裸机固件，从未写过 NVS 凭据</td><td><span class="pk">不建议</span>：即便以前用 Arduino / ESP-IDF 烧过别的程序，裸机解析 NVS 页格式成本高、无证据，不值得依赖</td></tr>
+    </table>
+    <p><b>推荐做法：编译期注入、凭据不入库 —— v1.3 已落地。</b>用户已直接提供 2.4GHz SSID 与密码，现存放在项目根目录 <code>.env.local</code>（<code>chmod 600</code>，已加入 <code>.gitignore</code>；<b>明文不进仓库，本文档不回显密码</b>）。<code>src/net.rs</code>（P1）按下面方式读环境变量：</p>
+<pre><code><span class="cm">// src/net.rs（P1）</span>
+<span class="kw">const</span> WIFI_SSID: &amp;str = option_env!(<span class="st">"WIFI_SSID"</span>).unwrap_or(<span class="st">""</span>);
+<span class="kw">const</span> WIFI_PASS: &amp;str = option_env!(<span class="st">"WIFI_PASS"</span>).unwrap_or(<span class="st">""</span>);
+<span class="cm">// 为空 → 状态机直接进 Fallback（日期按 BUILD_EPOCH 推算），不尝试连接</span>
+
+<span class="cm"># 编译时注入（先 source 13.2 的工具链环境变量块）</span>
+<span class="kw">set</span> -a; <span class="kw">source</span> .env.local; <span class="kw">set</span> +a
+cargo build --release</code></pre>
+    <p class="small"><b>已不需要</b>从钥匙串取密码；下面两条仅作换机时参考（<b>密码会打印在终端，不要贴进聊天或提交进仓库</b>）：</p>
+<pre><code>networksetup -listpreferredwirelessnetworks en0          <span class="cm"># 列出系统保存过的 WiFi 名称（已确认含 OU2G）</span>
+security find-generic-password -D <span class="st">"AirPort network password"</span> -ga <span class="st">"SSID名称"</span>  <span class="cm"># 会弹系统授权，取出密码</span></code></pre>
+    <div class="warn"><b>硬件注意：</b>ESP32-S3 只支持 <b>2.4GHz</b> WiFi，别挑 5GHz-only 的 SSID；路由器需允许该 2.4G 网络出站 UDP 123（NTP）。<code>option_env!</code> 会把凭据编进固件二进制，属于「不进 Git」而非「加密存储」，仅在可信设备上使用。</div>
+
+    <h3>13.6 迁移后完整流程（P0 → P1）</h3>
+    <ol>
+      <li><b>先打通链路</b>：13.2 编译 <span class="gr">✅ 已实测</span>、espflash 安装 <span class="gr">✅ 已实测</span>、<code>board-info</code> 识别板子 <span class="gr">✅ 已实测</span>；<b>只剩一次实际 <code>flash</code> 写入 + 串口/屏幕确认</b>（会覆盖芯片现有固件，需你确认后再执行）。确认后再开始改代码。</li>
+      <li><b>P0 改动</b>：默认作品2 + 表盘时钟 + 1Hz 刷新 + <code>preview.html</code> 同步；带 13.2 环境编译烧录，按第 9 章验收。</li>
+      <li><b>P1 引入 WiFi 前</b>：先在独立分支做 5.2 的内存预算实测（96KB 堆 / DRAM），确认 <code>esp-wifi</code>/<code>esp-radio</code> 与 <code>esp-hal 1.2.2</code> 版本兼容，补 <code>-Trom_functions.x</code>、<code>opt-level=3</code>。</li>
+      <li><b>带凭据编译</b>：<code>set -a; source .env.local; set +a; cargo build --release</code>（仍需 13.2 的工具链环境变量；凭据已落地，见 13.5）。</li>
+      <li><b>烧录验收</b>：串口出现 <code>WORK: boot default = Weather</code> → <code>WIFI connected</code> → <code>SNTP synced, unix=... bj=HH:MM:SS</code>；屏幕时间秒位与手机北京时间一致、顶部日期正确、冒号每秒闪；断网 / 恢复后按 6.3 降级。</li>
+    </ol>
+
+    <!-- ============================ 附录 ============================ -->
+    <h2 class="sec" id="apx">附录</h2>
+    <h3>A. 颜色 / RGB565 对照</h3>
+    <table>
+      <tr><th>用途</th><th>HEX</th><th>RGB565 精确值（5-6-5 截断）</th><th>固件写法</th></tr>
+      <tr><td>屏幕底色</td><td><code>#000000</code></td><td><code>0x0000</code></td><td><code>rgb565(0,0,0)</code></td></tr>
+      <tr><td>深色面板</td><td><code>#101838</code></td><td><code>0x10C7</code></td><td><code>rgb565(0x10,0x18,0x38)</code></td></tr>
+      <tr><td>青色（描边 / 标题 / 时钟 / 温度）</td><td><code>#40E0FF</code></td><td><code>0x471F</code></td><td><code>rgb565(0x40,0xE0,0xFF)</code></td></tr>
+      <tr><td>绿色标签 / 已同步状态点</td><td><code>#00FF4C</code></td><td><code>0x07E9</code></td><td><code>rgb565(0x00,0xFF,0x4C)</code></td></tr>
+      <tr><td>粉色湿度</td><td><code>#FF60C0</code></td><td><code>0xFB18</code></td><td><code>rgb565(0xFF,0x60,0xC0)</code></td></tr>
+      <tr><td>琥珀（未同步状态点，新增）</td><td><code>#FFD166</code></td><td><code>0xFE8C</code></td><td><code>rgb565(0xFF,0xD1,0x66)</code></td></tr>
+    </table>
+    <p class="small">固件统一用 <code>rgb565(r,g,b)</code> 打包；注意屏幕是 <code>ColorInversion::Inverted</code>，不要因为颜色不符去改 INVON 设置。</p>
+
+    <h3>B. 字库重生成命令（仅方案 B / 改字号时才需要）</h3>
+<pre><code><span class="cm"># 数字字库（默认 28px，本次不需要执行）</span>
+npx -y lv_font_conv@1.5.3 --font "C:/Windows/Fonts/simhei.ttf" --size 28 --bpp 4 \
+  --no-compress --format lvgl --symbols "0123456789℃%.-:" \
+  --lv-font-name lv_font_num28 -o fonts/font_num.c
+
+<span class="cm"># 中文标签字库（仅当新增「北京时间」等文字时）</span>
+npx -y lv_font_conv@1.5.3 --font "C:/Windows/Fonts/simhei.ttf" --size 28 --bpp 4 \
+  --no-compress --format lvgl \
+  --symbols "田红悦我爱你点放烟花温度湿度实时监测作品一二无数据北京时间℃%0123456789:.-" \
+  --lv-font-name lv_font_cn -o fonts/font_cn.c
+<span class="cm"># ⚠ 生成后必须把 cnfont_install / cnfont_label_setup / cnfont_num_setup /
+#   cnfont_set_bg 四个 C 辅助函数重新接回 font_cn.c 末尾 #endif 之前；
+#   并确认 .bitmap_format = 0（--no-compress）。改字号需同步改 main.rs 的
+#   extern 字体名与 cnfont_num_setup 中的引用。</span></code></pre>
+
+    <h3>C. 编译 / 烧录命令（v1.4：macOS 优先，Windows 备用）</h3>
+    <p class="small">macOS 先 <code>source</code> 第 13.2 节的环境变量块（覆盖仓库里残留的 Windows 路径），然后：</p>
+<pre><code><span class="cm"># macOS（当前工作区，串口 /dev/cu.usbmodem101）</span>
+cargo build --release
+espflash flash --port /dev/cu.usbmodem101 --after hard-reset \
+  target/xtensa-esp32s3-none-elf/release/gc9a01-esp32s3
+<span class="cm"># 或 cargo run --release（runner 需含 --port /dev/cu.usbmodem101 --monitor）</span>
+
+<span class="cm"># 原 Windows 机器（保留原 .cargo/config.toml 与 espflash 4.7.0，串口 COM3）</span>
+cargo build --release
+espflash flash --port COM3 --after hard-reset target/xtensa-esp32s3-none-elf/release/gc9a01-esp32s3
+
+<span class="cm"># 两种方式都要：断电再重新上电（不是只按复位键），确认首屏为作品2</span>
+<span class="cm"># 串口 115200：WORK: boot default = Weather / CLOCK: ... / DHT11: ... / SNTP synced ...</span></code></pre>
+    <p class="small">P1 注入 WiFi 凭据：macOS 用 <code>set -a; source .env.local; set +a; cargo build --release</code>（凭据已落地）；PowerShell 用 <code>$env:WIFI_SSID=...; $env:WIFI_PASS=...; cargo build --release</code>。详见 13.5。</p>
+
+    <h3>D. 参考</h3>
+    <ul class="small">
+      <li>本项目 <code>README.md</code>（接线、LVGL 实现要点、14 条坑位）、<code>src/main.rs</code>、<code>src/dht11.rs</code>、<code>fonts/*.c</code>、<code>preview.html</code></li>
+      <li>本项目 <code>.workbuddy/memory/2026-11-28.md</code>、<code>2026-11-29.md</code>（开发排坑记录）</li>
+      <li>乐鑫 ESP-IDF 编程指南 · 系统时间 / SNTP：<code>docs.espressif.com</code>（<code>esp_netif_sntp_init</code>、<code>CST-8</code> 时区设置思路适用于 C 侧，本工程为 no_std Rust，采用 UDP 自建客户端）</li>
+      <li><code>esp-wifi</code> / <code>esp-radio</code> crate 文档（features：<code>wifi, smoltcp, udp, dhcpv4, dns</code>；<code>-Trom_functions.x</code>、<code>opt-level=3</code>、<code>phy-enable-usb</code>）</li>
+      <li><code>sntpc</code> crate（no_std SNTP 客户端，含 smoltcp / embassy-net 示例），可选替代自写 48B 报文</li>
+      <li>NTP 服务器：<code>ntp.aliyun.com</code> / <code>cn.pool.ntp.org</code> / <code>210.72.145.44</code>（国家授时中心）</li>
+    </ul>
+
+    <p class="small" style="margin-top:40px; border-top:1px solid #28334a; padding-top:14px;">
+      文档版本 v1.7 · 2026-12-01 · 状态：P0 + P1 全部实施 / 编译 / 烧录 / 串口验证通过 · 对应代码基线：Git <code>8c4e1c7</code><br>
+      v1.1 新增第 13 章；v1.2 补齐 espflash 4.7.0 与 <code>board-info</code> 实测；<b>v1.3 改为顶部极简日期；v1.4 定稿为「顶部日期 + 中间温湿度 + 底部时分秒（冒号每秒闪）」</b>，<code>preview.html</code> 已实施，WiFi 凭据已落地 <code>.env.local</code>。<b>v1.5 完成 P0 固件实施与编译；v1.6 补齐实际 flash 写入与串口启动日志验证</b>，详见文首实施记录。<b>固件源码与预览页均已改动并生效</b>；<b>v1.7 补齐 P1 WiFi + SNTP 授时并实测通过</b>，详见文首 v1.7 块。
+    </p>
+  </main>
+</div>
+
+<script>
+  // v1.4：顶部极简日期 + 底部时分秒（冒号随秒闪烁），Asia/Shanghai，1Hz
+  const WEEK_CN = { Mon:'周一', Tue:'周二', Wed:'周三', Thu:'周四', Fri:'周五', Sat:'周六', Sun:'周日' };
+  const dateFmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai', year:'numeric', month:'2-digit', day:'2-digit', weekday:'short'
+  });
+  const timeFmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone:'Asia/Shanghai', hourCycle:'h23', hour:'2-digit', minute:'2-digit', second:'2-digit'
+  });
+  function bjDate() {
+    const p = Object.fromEntries(dateFmt.formatToParts(new Date()).map(x => [x.type, x.value]));
+    return p.month + '.' + p.day + '  ' + (WEEK_CN[p.weekday] || p.weekday);
+  }
+  function bjTime() {
+    const p = Object.fromEntries(timeFmt.formatToParts(new Date()).map(x => [x.type, x.value]));
+    return p.hour + ':' + p.minute + ':' + p.second;
+  }
+  function tick() {
+    const d = bjDate();
+    const dateEl = document.getElementById('clock');
+    if (dateEl && dateEl.textContent !== d) dateEl.textContent = d;
+    const t = bjTime();
+    document.getElementById('d_hh').textContent = t.slice(0, 2);
+    document.getElementById('d_mm').textContent = t.slice(3, 5);
+    document.getElementById('d_ss').textContent = t.slice(6, 8);
+    const dim = (+t.slice(6, 8) % 2 === 1);
+    ['c1', 'c2'].forEach(id => document.getElementById(id).style.opacity = dim ? '.12' : '1');
+  }
+  tick();
+  setInterval(tick, 1000);
+
+  let synced = true;
+  function toggleSync() {
+    synced = !synced;
+    document.getElementById('dot').classList.toggle('off', !synced);
+    document.getElementById('syncText').textContent =
+      synced ? '状态：已同步（SNTP）' : '状态：离线推算日期（本地时基）';
+  }
+</script>
+</body>
+</html>

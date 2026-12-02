@@ -12,3 +12,8 @@
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local WiFi credentials for P1 SNTP (never commit; chmod 600)
+.env.local
+wifi.local.*
+
