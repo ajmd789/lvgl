@@ -1,6 +1,6 @@
 # ESP32-S3 + GC9A01 圆屏 · Rust 点屏 / LVGL 工程
 
-用 Rust（`esp-hal`）在 ESP32-S3 上驱动 1.28 寸圆形 GC9A01 屏（240×240，RGB565，SPI），并接入 LVGL。默认启动作品3「落日频段」，短按 BOOT 可依次切换到作品1「烟花」、作品2「DHT11 温湿度监测站」，再回到作品3。
+用 Rust（`esp-hal`）在 ESP32-S3 上驱动 1.28 寸圆形 GC9A01 屏（240×240，RGB565，SPI），并接入 LVGL。默认启动作品3「日出频段」，短按 BOOT 可依次切换到作品1「烟花」、作品2「DHT11 温湿度监测站」，再回到作品3。
 
 ---
 
@@ -131,9 +131,9 @@ display initialized; flashing red/green/blue
 
 **作品1（烟花）**：中文 **"田红悦我爱你"** + 黄色按钮 **"放烟花"**，上半屏放烟花。
 **作品2（温湿度）** 显示日期、双列温湿度和时分秒。
-**作品3（落日频段）** 使用落日山景、七段温度、北京时间、整数相对湿度、日期与星期。首次采样及读取失败时显示短横线，成功后恢复读数。打开根目录的 `preview.html` 即可离线查看，选择「1:1」可按 240 个浏览器像素核对布局。
+**作品3（日出频段）** 使用日出山景（蓝色晨空、上橘红下浅金的太阳、山脊暖色描边）、七段温度、北京时间、整数相对湿度、日期与星期。首次采样及读取失败时显示短横线，成功后恢复读数。打开根目录的 `preview.html` 即可离线查看，右侧「日照版本」可切换当前日出固件与旧版日落图稿；选择「1:1」可按 240 个浏览器像素核对布局。
 
-作品3的底图、数字及小字由 `design/solstice/draw.py` 生成。固件从 Flash 读取 RGB565 图块，网页从同一套量化后的像素绘制。修改图稿后，在装有 Pillow 以及脚本所列 macOS 字体的环境运行 `python3 design/solstice/draw.py`，再构建固件。常规构建直接使用仓库内的素材。
+作品3的底图、数字及小字由 `design/solstice/draw.py` 生成。脚本一次导出三份产物：`atlas.js`（日出，固件/预览默认）、`atlas_sunset.js`（旧版日落，仅预览切换用）和 `dial.rgb565`（日出像素包，编入固件）。固件从 Flash 读取 RGB565 图块，网页从同一套量化后的像素绘制。修改图稿后，在装有 Pillow 以及脚本所列 macOS 字体的环境运行 `python3 design/solstice/draw.py`，再构建固件。常规构建直接使用仓库内的素材。
 
 本次准备的 16 MB ESP32-S3 合并镜像位于 `target/solstice/solstice-esp32s3-16mb.bin`，写入起始地址为 `0x0`。在项目目录可用以下命令烧录：
 
@@ -288,7 +288,7 @@ README.md               # 本文档
 ## 8. 关键坑位备忘
 
 1. **GC9A01 反色**：这块模块默认 INVON，mipidsi 默认 `ColorInversion::Normal`，必须显式设 `Inverted`，否则红绿蓝显示为青紫黄。
-2. **GC9A01 红蓝顺序**：这块模块的面板实际是 BGR 子像素顺序，mipidsi 默认 `ColorOrder::Rgb`，必须显式设 `ColorOrder::Bgr`；否则作品3的橙色落日/七段数字/RH 薄荷绿会全部按红蓝互换显示（橙→浅蓝、薄荷→黄绿），预览页与实屏颜色对不上。
+2. **GC9A01 红蓝顺序**：这块模块的面板实际是 BGR 子像素顺序，mipidsi 默认 `ColorOrder::Rgb`，必须显式设 `ColorOrder::Bgr`；否则作品3的太阳/七段数字/RH 薄荷绿会全部按红蓝互换显示（暖色→浅蓝、薄荷→黄绿），预览页与实屏颜色对不上。
 3. **引脚映射**：代码里的 GPIO 必须和接线完全一致（见第 1 节），DC/CS/RST 接错会导致屏幕不显示但串口正常。
 4. **app descriptor**：`esp-bootloader-esp-idf` 必须 ≥0.6.0，否则烧录报 `ESP-IDF App Descriptor missing`。
 5. **heap allocator**：`esp_alloc::heap_allocator!` 必须写在 `main()` 函数体内，不能放模块顶层。

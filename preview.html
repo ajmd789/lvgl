@@ -146,7 +146,12 @@
         <div class="group"><h3>表盘配色</h3><div class="swatches">
           <span><i style="background:#111e26"></i>墨蓝</span><span><i style="background:#ffbc82"></i>夕照橙</span>
           <span><i style="background:#83e6ce"></i>薄荷青</span><span><i style="background:#f6e8cc"></i>暖白</span>
-        </div></div>
+        </div>
+        <div class="row"><label>日照版本</label><select id="dialMode">
+          <option value="sunrise">日出（当前固件）</option>
+          <option value="sunset">日落（旧版）</option>
+        </select></div>
+        </div>
       </div>
     <div id="ctrl1" style="display:none">
       <div class="group"><h2>文字 / 按钮</h2>
@@ -200,6 +205,7 @@
 </main>
 <footer class="footer"><span>GC9A01 / RGB565</span><span>北京时间 · UTC+08:00</span></footer>
 <script src="design/solstice/atlas.js"></script>
+<script src="design/solstice/atlas_sunset.js"></script>
 <script>
 let tab = 3;
 const $ = id => document.getElementById(id);
@@ -217,6 +223,7 @@ function switchTab(n) {
   }
   $('workNo').textContent = '作品 / 0'+n;
   [$('workName').textContent,$('alias').textContent,$('intro').textContent] = works[n-1];
+  applyDialCopy();
   document.querySelector('.btn-export').hidden = n === 3;
   $('out').style.display = 'none';
   render();
@@ -300,10 +307,26 @@ setInterval(() => {
 const dialImage = new Image();
 dialImage.onload = drawDial;
 dialImage.src = dialPng;
+const sunsetImage = new Image();
+sunsetImage.onload = drawDial;
+sunsetImage.src = dialPngSunset;
+function applyDialCopy() {
+  if (tab !== 3) return;
+  const sunset = $('dialMode').value === 'sunset';
+  $('workName').textContent = sunset ? works[2][0] : '日出频段';
+  $('alias').textContent = sunset ? works[2][1] : 'Sunrise';
+  $('intro').textContent = sunset
+    ? works[2][2]
+    : '山脊上的日出唤醒七段温度读数。下方并排显示北京时间与相对湿度，日期和星期沿中轴收尾。';
+}
+$('dialMode').addEventListener('change', () => { applyDialCopy(); render(); drawDial(); });
 const weekdayIndex = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 function drawDial() {
   const canvas = $('dial3');
-  if (!canvas || !dialImage.naturalWidth) return;
+  const sunset = $('dialMode').value === 'sunset';
+  const image = sunset ? sunsetImage : dialImage;
+  const rects = sunset ? dialRectsSunset : dialRects;
+  if (!canvas || !image.naturalWidth) return;
   const now = new Date();
   const d = Object.fromEntries(dateFmt.formatToParts(now).map(p => [p.type,p.value]));
   const clock = timeFmt.format(now).slice(0,5);
@@ -319,14 +342,14 @@ function drawDial() {
     ...[...clock].map(c=>c === ':' ? 10 : Number(c)), ...[...rhDigits].map(c=>digits.indexOf(c)),
     ...[...d.month+d.day].map(Number), weekdayIndex.indexOf(d.weekday)];
   const ctx = canvas.getContext('2d');
-  dialRects.forEach(([x,y,w,h,top],i) => ctx.drawImage(dialImage,0,top+h*indices[i],w,h,x,y,w,h));
+  rects.forEach(([x,y,w,h,top],i) => ctx.drawImage(image,0,top+h*indices[i],w,h,x,y,w,h));
   canvas.setAttribute('aria-label', (offline ? '传感器读取失败' : temp + ' 摄氏度，相对湿度 ' + humid + '%') + '，北京时间 ' + clock);
 }
 ['demoTemp','demoRH','offline'].forEach(id => $(id).addEventListener('input',drawDial));
 function render() {
   const s = $('screen');
   if (tab === 3) {
-    s.style.background = '#111e26';
+    s.style.background = $('dialMode').value === 'sunset' ? '#111e26' : '#1b2b3d';
     s.innerHTML = '<canvas id="dial3" role="img" width="240" height="240"></canvas>';
     drawDial();
   } else if (tab === 1) {
