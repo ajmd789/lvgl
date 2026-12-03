@@ -73,13 +73,15 @@ pub fn start(spawner: &Spawner, wifi: esp_hal::peripherals::WIFI<'static>) {
     let (stack, runner) = embassy_net::new(
         wifi_interface,
         embassy_net::Config::dhcpv4(Default::default()),
-        mk_static!(StackResources<3>, StackResources::<3>::new()),
+        // One socket each for DHCP, SNTP, DNS and temperature reporting.
+        mk_static!(StackResources<4>, StackResources::<4>::new()),
         seed,
     );
 
     spawner.spawn(connection(controller).unwrap());
     spawner.spawn(net_task(runner).unwrap());
     spawner.spawn(sntp_task(stack).unwrap());
+    crate::temperature::start(spawner, stack);
     println!("P1: WiFi + SNTP tasks started (credentials injected at build time)");
 }
 

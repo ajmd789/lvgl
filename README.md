@@ -222,7 +222,34 @@ lvgl = { version = "0.6.2", default-features = false,
 
 开机后自动连 2.4GHz WiFi → DHCP → UDP 123 取 UTC → `+8h` 显示北京时间；**断电再上电也会重新授时**，不再退回编译时刻。显示层（三段式表盘）与 P0 完全一致。
 
-**依赖组合**：`esp-hal 1.2.3` + `esp-radio 1.0.0-beta.1` + `esp-rtos 0.4.0` + `embassy-net 0.9` + `embassy-executor 0.10` + `esp-alloc 0.11`。
+### DHT11 温度上报（HTTPS）
+
+目标接口是 `https://haoguozhi.com/api/temperatures/report/`，所以固件内是 **DNS + TLS 1.3 + 手写 HTTP/1.1**（`embedded-tls`），不是明文 HTTP。
+
+在 `.env.local` 里配置主机名（端口默认 443，可写 `host:port`；也接受纯 IPv4 字面量以跳过 DNS）。多台设备用不同的 `TEMPERATURE_DEVICE_NAME`，名称只允许英文字母、数字、`-`、`_`、`.`、`@`，默认 `esp32-s3`。
+
+```bash
+TEMPERATURE_SERVER=haoguozhi.com
+TEMPERATURE_DEVICE_NAME=esp32-s3
+```
+
+WiFi 连通后，后台任务每 20 秒把最近 5 秒内取到的 DHT11 温度 POST 上去：JSON body `{"device_name":"esp32-s3","temperature":23.7}`。无有效读数、掉线、请求失败都只跳过本轮，下个周期重试。串口日志依次是：
+
+```
+TEMP: heap free after TLS buffers = 52992 B
+TEMP: reporting every 20 s to https://haoguozhi.com:443/api/temperatures/report/
+TEMP: TCP connected, starting TLS handshake
+TEMP: TLS handshake ok
+TEMP: reported 23.7C via 124.223.88.122
+```
+
+`TEMPERATURE_SERVER` 为空时上报关闭，启动日志会打印 `TEMP: reporting disabled (...)`。
+
+> ⚠️ **证书不校验**：目标服务器是 RSA-2048 证书链，`no_std` 下没有可用的 RSA 证书验证器，因此用 `UnsecureProvider`（embedded-tls 会跳过链路校验和 `CertificateVerify`）。流量是加密的，但同网段的主动 MITM 可以冒充服务器。对温度遥测可以接受；要收紧就给接口换 ECDSA P-256 证书并接真实 `TlsVerifier`，或让局域网内主机代做 HTTPS 转发。
+
+> ⚠️ **TLS 缓冲必须从堆分配**：主线程栈 = RWDATA 中 `.bss` 之后的剩余空间（esp-hal `ld/sections/stack.x`），18.7 KB 的静态缓冲会把栈从 ~85 KB 压到 ~66 KB，导致 WiFi 连接时栈溢出（`InstrError`，PC 落在堆数组里）。见 `doc/CODE_CONVENTIONS.md` R11。
+
+**依赖组合**：`esp-hal 1.2.3` + `esp-radio 1.0.0-beta.1` + `esp-rtos 0.4.0` + `embassy-net 0.9`（`tcp`+`dns`） + `embedded-tls 0.19` + `embassy-executor 0.10` + `esp-alloc 0.11`。
 旧的 `esp-wifi 0.15.x` **不能**用在 esp-hal 1.2.x（它依赖已被移除的 `esp-hal/__esp_wifi_builtin_scheduler` 特性），别再往回切。
 
 **凭据**：仓库根目录 `.env.local`（已 gitignore、权限 600）：
@@ -278,6 +305,7 @@ src/fireworks.rs        # 作品1：粒子模型 + canvas 渲染
 src/ui.rs               # 三个作品的控件树、显示/隐藏、读数上屏
 src/work.rs             # Work 枚举与切换
 src/net.rs              # P1：WiFi STA + DHCP + SNTP 任务
+src/temperature.rs      # DHT11 读数 HTTPS 上报（DNS + TLS 1.3 + POST /api/temperatures/report/）
 src/dht11.rs            # DHT11 单总线驱动（GPIO4）
 .env.local              # WiFi 凭据（gitignore，编译期注入）
 fonts/font_date13.c     # 13px 日期星期小字库

@@ -31,6 +31,7 @@ bash scripts/check-size.sh      # 超限即非 0 退出，CI/提交前必跑
 | `fireworks.rs` | 粒子模型 + canvas 渲染 | 碰其它作品的对象 |
 | `work.rs` | `Work` 枚举与切换 | 碰 UI |
 | `net.rs` | WiFi/DHCP/SNTP 任务 | 碰 UI |
+| `temperature.rs` | DHT 读数 HTTP 上报任务 | 碰 UI、碰 LVGL |
 | `dht11.rs` | 单总线时序 | 碰 UI |
 
 依赖方向：`main` → 其余；`clock`/`ui` → `capi`；`capi` → 不依赖任何自家业务模块（只依赖 `board` 常量）。
@@ -104,6 +105,19 @@ DHT11 这类单总线协议，"0" 只有 26 µs 高电平、"1" 只有 70 µs，
 LVGL 事件回调（`Btn::on_event`）在 `task_handler` 内同步执行，因此回调里也只能做轻量状态修改（现在只置一个 `launch_req` 标志）。
 **不允许**在 embassy 任务（`net.rs`）里碰 UI；需要跨任务通知时用 `Mutex<RefCell<_>>` 里的标志位，由主循环消费。
 
+### R11 大缓冲禁止放 `.bss`（它会直接吃掉主线程栈）
+
+主线程栈不是一个固定大小，而是 **RWDATA 里 `.bss` 之后剩下的全部空间**（esp-hal `ld/sections/stack.x`：`_stack_start = ORIGIN(RWDATA) + LENGTH(RWDATA)`）。
+所以往 `.bss` 里塞 18.7 KB 静态数组，等于把主栈从 ~85 KB 削到 ~66 KB。
+
+实测后果（2026-12-03）：加了 TLS 静态缓冲后，开机 WiFi 连接阶段直接 `InstrError`，PC 落在堆数组地址上 —— 栈溢出踩穿 `_stack_end` 进了堆。
+
+规则：
+- 单个 > 1 KB 的缓冲一律 `Box::leak(vec![0u8; N])` 或其它堆分配，不要 `static [u8; N]`；
+- 加完大对象后必须用 `xtensa-esp32s3-elf-nm` 核对栈大小：
+  `nm target/.../gc9a01-esp32s3 | grep -E " _stack_start$| _stack_end$"`，差值即为栈，**不得低于 80 KB**；
+- 也可以 `println!("{}", esp_alloc::HEAP.free())` 观察堆余量（当前约 52 KB）。
+
 ### R10 no_std 里 panic = 复位
 
 任何一处 `panic!`/越界索引/`unwrap()` 都表现为"黑屏重启"，现场无法调试。因此：
@@ -118,7 +132,8 @@ LVGL 事件回调（`Btn::on_event`）在 `task_handler` 内同步执行，因�
 
 | 资源 | 预算 | 当前占用 | 备注 |
 |---|---|---|---|
-| 堆 | 112 KB + 64 KB(reclaimed) = 176 KB | canvas 57.6 KB + SPI 4 KB + LVGL + WiFi | `Box::leak` 的两块是永久的；OOM = 复位 |
+| 堆 | 112 KB + 64 KB(reclaimed) = 176 KB | canvas 57.6 KB + TLS 18.7 KB + SPI 4 KB + LVGL + WiFi，余 ~52 KB | `Box::leak` 的几块是永久的；OOM = 复位 |
+| 主线程栈 | ≥ 80 KB（`.bss` 之后剩余） | ~84.5 KB | 见 R11，加静态缓冲会直接吃掉它 |
 | 关中断时长/次 | ≤ 500 µs | flush 0 µs；DHT 采样 ~4 ms（上限 6.6 ms） | DHT 是唯一例外：4 ms / 2 s = 0.2%，超时由 `FRAME_BUDGET` 兜住 |
 | 单帧 flush | ≤ 4 ms | 240×40 px @40 MHz ≈ 3.9 ms | 中断必须开着 |
 | 主循环周期 | 16 ms | 16 ms + flush + DHT | DHT 读一次阻塞 ~25 ms，会拖慢 2 帧 |
@@ -166,5 +181,6 @@ cargo build --release
 - [ ] 没有新增 `static mut`
 - [ ] 临界区里没有 SPI/打印/阻塞等待
 - [ ] 外部数据（pack、`area`、传感器原始字节）在使用前有校验
+- [ ] 新增 > 1 KB 缓冲没有放进 `.bss`，且 `_stack_start - _stack_end` ≥ 80 KB
 - [ ] 改了 `draw.py` 的话，`dial.rgb565` 已重新生成并一起提交
 - [ ] 改了 UI 结构的话，`ui::apply_work` 的隐藏列表已同步（漏一个就会串到别的作品里）

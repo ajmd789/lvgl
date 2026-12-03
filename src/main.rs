@@ -9,6 +9,7 @@
 //!   ui         widget tree for all three works + work switching
 //!   work       work enum / manager
 //!   net        WiFi STA + DHCP + SNTP tasks
+//!   temperature HTTP reporting of fresh DHT11 readings
 //!   dht11      DHT11 driver (timing-sensitive, see its module docs)
 
 #![no_std]
@@ -23,6 +24,7 @@ mod display;
 mod dht11;
 mod fireworks;
 mod net;
+mod temperature;
 mod ui;
 mod work;
 
@@ -206,6 +208,7 @@ async fn main(spawner: Spawner) -> ! {
             match dht.read() {
                 Ok(reading) => {
                     dht_fail_streak = 0;
+                    temperature::remember(reading);
                     println!(
                         "DHT11: temperature={}.{}C humidity={}.{}%",
                         reading.temperature,

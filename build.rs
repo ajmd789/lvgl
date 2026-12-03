@@ -32,6 +32,8 @@ fn main() {
     // committed). Track them so `source .env.local` actually triggers a rebuild.
     println!("cargo:rerun-if-env-changed=WIFI_SSID");
     println!("cargo:rerun-if-env-changed=WIFI_PASS");
+    println!("cargo:rerun-if-env-changed=TEMPERATURE_SERVER");
+    println!("cargo:rerun-if-env-changed=TEMPERATURE_DEVICE_NAME");
     if env::var("WIFI_SSID").unwrap_or_default().is_empty()
         || env::var("WIFI_PASS").unwrap_or_default().is_empty()
     {
