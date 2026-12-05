@@ -9,6 +9,15 @@ use std::path::PathBuf;
 
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    println!("cargo:rerun-if-changed=default-work.txt");
+    let default_work = std::fs::read_to_string(manifest_dir.join("default-work.txt"))
+        .expect("read default-work.txt");
+    match default_work.trim() {
+        id @ ("1" | "2" | "3") => println!("cargo:rustc-env=DEFAULT_WORK={id}"),
+        "4" => panic!("Work 4 uses the voice firmware. Run python3 scripts/build-work.py."),
+        _ => panic!("default-work.txt must contain one number from 1 through 4."),
+    }
+
     let font_c = manifest_dir.join("fonts").join("font_cn.c");
     let font_num = manifest_dir.join("fonts").join("font_num.c");
     let font_date = manifest_dir.join("fonts").join("font_date13.c");

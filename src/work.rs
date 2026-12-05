@@ -1,7 +1,12 @@
 //! Work (作品) switching model: 作品1 fireworks, 作品2 weather, 作品3 Solstice.
 
-/// Boot screen: single source of truth for `WorkManager` and `ui::apply_work`.
-pub const DEFAULT_WORK: Work = Work::Solstice;
+/// Boot screen selected in `default-work.txt` and checked by build.rs.
+pub const DEFAULT_WORK: Work = match env!("DEFAULT_WORK").as_bytes() {
+    b"1" => Work::Fireworks,
+    b"2" => Work::Weather,
+    b"3" => Work::Solstice,
+    _ => panic!("invalid Rust default work"),
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Work {

@@ -1,6 +1,27 @@
 # ESP32-S3 + GC9A01 圆屏 · Rust 点屏 / LVGL 工程
 
-用 Rust（`esp-hal`）在 ESP32-S3 上驱动 1.28 寸圆形 GC9A01 屏（240×240，RGB565，SPI），并接入 LVGL。默认启动作品3「日出频段」，短按 BOOT 可依次切换到作品1「烟花」、作品2「DHT11 温湿度监测站」，再回到作品3。
+用 Rust（`esp-hal`）在 ESP32-S3 上驱动 1.28 寸圆形 GC9A01 屏（240×240，RGB565，SPI），并接入 LVGL。作品 1–3 可用 BOOT 键循环切换。
+
+**作品4「魂大人」** 使用独立的离线语音固件。上电即可说一遍或两遍「魂大人」，然后说「看温度」「看时间」或「放烟花」。[构建与使用](prototypes/voice_commands/README.md) · [实板验证记录](prototypes/voice_commands/PROGRESS.md)
+
+## 设置上电默认作品
+
+在 [default-work.txt](default-work.txt) 中填一个数字。
+
+| 编号 | 上电进入 |
+|---|---|
+| `1` | 烟花 |
+| `2` | DHT11 温湿度监测站 |
+| `3` | 日出频段 |
+| `4` | 魂大人，自动监听唤醒词 |
+
+设置编号后，在项目根目录运行统一构建命令。
+
+```sh
+python3 scripts/build-work.py
+```
+
+脚本按编号生成 `target/default-work/work-N.bin`。选 `4` 时使用 Arduino CLI 和 ESP-SR，生成包含语音模型的 `work-4.bin`。选 `1`–`3` 时使用 Rust。单独运行 `cargo build --release` 只适用于作品 1–3。[作品 4 构建依赖](prototypes/voice_commands/README.md#构建)
 
 ---
 
@@ -32,7 +53,9 @@ DHT11 温湿度传感器（作品2、作品3）：
 
 ---
 
-## 2. 环境准备（本 Windows 机器已配好）
+## 2. Rust 工具链（作品 1–3）
+
+### Windows
 
 这是 Xtensa 目标，不能用普通 stable Rust 工具链。本机已手动装好并使用名为 `esp` 的自定义工具链：
 
@@ -62,9 +85,13 @@ espflash --version
 
 ---
 
-## 3. 编译与烧录（日常启动流程）
+## 3. 编译与烧录
 
-**每次改完代码，标准三步：**
+### 按编号构建（作品 1–4）
+
+在项目根目录执行 `python3 scripts/build-work.py`，把镜像生成到电脑。ESP32 上电时从板载 Flash 启动，烧录后所选的默认作品才会生效。合并镜像的写入起点为 `0x0`，如果板上有需保留的数据，烧录前先备份 Flash。
+
+### Cargo 构建与烧录（作品 1–3，Windows 示例）
 
 ```powershell
 # 在项目根目录 C:\Users\Archimedes\Desktop\codes\lvgl 下
@@ -92,7 +119,9 @@ espflash flash --port COM3 --after hard-reset target/xtensa-esp32s3-none-elf/rel
 
 这是 `no_std` 裸机固件，**没有常规 `cargo test` 单元测试环境**。验证靠"烧录 → 观察屏幕 → 看串口日志"三层：
 
-### 4.1 编译层验证（最快）
+### 4.1 编译层验证
+
+作品 4 使用 `python3 scripts/build-work.py`，成功时会生成 `target/default-work/work-4.bin`。作品 1–3 也可直接验证 Rust 编译。
 
 ```powershell
 cargo build --release
@@ -101,6 +130,18 @@ cargo build --release
 只要编译通过，类型/API 层面的问题就排除了。链接阶段出现 `RWX permissions` 警告属正常，可忽略。
 
 ### 4.2 串口日志验证
+
+#### 本地日志查看器（macOS / Linux）
+
+连接 ESP32 后，在项目根目录运行下面的命令，再打开浏览器地址。默认波特率为 115200，连接多块板时可加 `--port /dev/cu.usbmodem1101` 指定串口。[打开日志查看器](http://127.0.0.1:8765/)
+
+```sh
+python3 scripts/esp32-logs.py
+```
+
+查看器保留接收到的最新 15,000 行。搜索只筛选当前显示，点「导出全部日志」会保存缓冲区里的全部日志。要抓启动或报错日志，先打开查看器再复现。停止进程会清空内存缓冲，烧录前可在启动查看器的终端按 Ctrl+C 释放串口。
+
+#### 串口工具（Windows 示例）
 
 烧录后用任意串口工具打开 COM3，波特率 **115200**：
 
@@ -259,7 +300,7 @@ WIFI_PASS=你的密码
 ```
 编译时必须**显式注入**，否则 `option_env!` 拿到空值，固件会打印 `P1: no WiFi credentials compiled in -> BUILD_EPOCH fallback` 并退回 P0 时钟；`build.rs` 也会输出 `cargo:warning` 提醒。凭据以明文编进固件镜像，别把镜像外传。
 
-**编译 / 烧录（macOS）**：
+**编译与烧录（作品 1–3，macOS）**。如果终端找不到 `xtensa-esp32s3-elf-gcc` 或 `libclang.dylib`，先执行下面的工具链设置。
 ```bash
 # 1) 工具链环境变量（.cargo/config.toml 里还是 Windows 路径，用 shell 覆盖）
 export ESP="$HOME/.rustup/toolchains/esp"
@@ -269,6 +310,7 @@ export PATH="$GCC/bin:$PATH"
 export LIBCLANG_PATH="$CLANG/lib"
 export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$GCC -isystem $GCC/xtensa-esp-elf/include -isystem $GCC/lib/gcc/xtensa-esp-elf/16.1.0/include"
 export CROSS_COMPILE=xtensa-esp32s3-elf-
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 
 # 2) 注入凭据后编译、烧录
 set -a; source .env.local; set +a

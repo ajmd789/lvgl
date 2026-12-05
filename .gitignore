@@ -1,5 +1,6 @@
 # Rust build artifacts
 /target/
+/.voice-deps/
 
 # Backup / temporary files
 *.bak
