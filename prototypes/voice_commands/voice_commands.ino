@@ -3,9 +3,11 @@
 #include <DHT.h>
 #include <SPI.h>
 #include <esp_heap_caps.h>
-#include <sys/time.h>
 #include "labels.h"
 #include "recognizer.h"
+#include "voice_clock.h"
+#include "voice_params.h"
+#include "voice_vocabulary.h"
 #include "wheelchair_icon.h"
 
 Adafruit_GC9A01A panel(&SPI, 10, 9, 18);
@@ -17,6 +19,41 @@ constexpr uint16_t mint = 0x97b8;
 float celsius = NAN;
 uint32_t readAt = 0, okAt = 0, resultAt = 0;
 int lastSecond = -1, lastFrame = -1;
+
+#if VOICE_STAGE >= 2
+// Countdown ring: one dot per six degrees on the same radius as the frame circle.
+constexpr int kRingDots = 60;
+constexpr uint32_t kRingWindowMs = kArmWindowUs / 1000;
+int ringDots = -1;
+
+void ringDot(int index, uint16_t color) {
+    const float angle = (-90.0f + index * (360.0f / kRingDots)) * PI / 180.0f;
+    panel.fillCircle(120 + lroundf(cosf(angle) * 113), 120 + lroundf(sinf(angle) * 113), 2, color);
+}
+
+// Only the changed part of the ring is written, so the countdown costs a few dots.
+void renderRing(int dots, bool visible) {
+    if (!visible) {
+        if (ringDots < 0) return;
+        panel.startWrite();
+        for (int i = 0; i < ringDots; ++i) ringDot(i, GC9A01A_BLACK);
+        panel.endWrite();
+        ringDots = -1;
+        return;
+    }
+    if (dots == ringDots) return;
+    panel.startWrite();
+    if (ringDots < 0) {
+        for (int i = 0; i < dots; ++i) ringDot(i, mint);
+    } else if (dots < ringDots) {
+        for (int i = dots; i < ringDots; ++i) ringDot(i, GC9A01A_BLACK);
+    } else {
+        for (int i = ringDots; i < dots; ++i) ringDot(i, mint);
+    }
+    panel.endWrite();
+    ringDots = dots;
+}
+#endif
 
 void label(const uint8_t *pixels, int width, int y, uint16_t color) {
     panel.drawBitmap((240 - width) / 2, y, pixels, width, 32, color);
@@ -45,7 +82,7 @@ void drawWheelchairIcon() {
 
 void clockFace() {
     time_t utc = time(nullptr);
-    if (utc < 1704067200) {
+    if (!voiceClockReady(utc)) {
         if (lastSecond != -2) label(UnsetLabel, UnsetWidth, 132, GC9A01A_WHITE);
         lastSecond = -2;
         return;
@@ -84,14 +121,22 @@ void draw(View next) {
     resultAt = millis();
     lastFrame = lastSecond = -1;
     panel.fillScreen(GC9A01A_BLACK);
+#if VOICE_STAGE >= 2
+    ringDots = -1;  // fillScreen already cleared the previous ring
+#endif
     panel.drawCircle(120, 120, 113, mint);
     switch (view) {
         case View::Loading: label(LoadingLabel, LoadingWidth, 100, mint); break;
         case View::Waiting: drawWheelchairIcon(); break;
         case View::Listening:
             label(ListenLabel, ListenWidth, 42, mint);
-            label(CommandLabel, CommandWidth, 85, GC9A01A_WHITE);
-            label(ClockLabel, ClockWidth, 120, GC9A01A_WHITE);
+            if (voiceUsesNewVocabulary()) {
+                label(TemperaturePromptLabel, TemperaturePromptWidth, 85, GC9A01A_WHITE);
+                label(ClockPromptLabel, ClockPromptWidth, 120, GC9A01A_WHITE);
+            } else {
+                label(CommandLabel, CommandWidth, 85, GC9A01A_WHITE);
+                label(ClockLabel, ClockWidth, 120, GC9A01A_WHITE);
+            }
             label(FireworksLabel, FireworksWidth, 155, GC9A01A_WHITE);
             break;
         case View::Temperature: {
@@ -144,21 +189,27 @@ void pollSerial() {
             resources("query");
             count = -1;
         } else if (ch == 'T') count = 0;
+        else if (ch == 'M') { voiceDumpMeter(); count = -1; }
+        else if (ch == 'P') { voicePrintPipeline(); count = -1; }
+        else if (ch == 'N') { voiceToggleNs(); count = -1; }
+        else if (ch == 'G') { voiceCycleGain(); count = -1; }
+        else if (ch == 'R') { voiceResetCounters(); count = -1; }
         else if (count >= 0 && count < 10 && ch >= '0' && ch <= '9') digits[count++] = ch;
         else {
-            if (ch == '\n' && count == 10) {
-                const long long value = atoll(digits);
-                if (value >= 1704067200LL && value <= 4102444799LL) {
-                    timeval stamp = {(time_t)value, 0};
-                    if (settimeofday(&stamp, nullptr) == 0) Serial.println("VOICE clock synced");
-                }
-            }
+            if (ch == '\r' && count == 10) continue;
+            if (ch == '\n' && count == 10 && setVoiceClock(atoll(digits)))
+                Serial.println("VOICE clock synced");
             count = -1;
         }
     }
 }
 
 void setup() {
+#if VOICE_STAGE >= 1 && ARDUINO_USB_MODE && ARDUINO_USB_CDC_ON_BOOT
+    // A stalled host must not block mic-feed or voice-detect on diagnostic output.
+    Serial.setTxBufferSize(kUsbTxBytes);
+    Serial.setTxTimeoutMs(0);
+#endif
     Serial.begin(115200);
     sensor.begin();
     SPI.begin(12, -1, 11, 9);
@@ -170,12 +221,14 @@ void setup() {
     draw(ready ? View::Waiting : View::InitError);
     Serial.println(ready ? "VOICE ready" : "VOICE init failed");
     resources("after");
+    startVoiceClock();
 }
 
 void loop() {
     static uint32_t reported = 0;
     const uint32_t now = millis();
     pollSerial();
+    pollVoiceClock(now);
     if (now - readAt >= 2200) {
         readAt = now;
         const float value = sensor.readTemperature();
@@ -184,7 +237,9 @@ void loop() {
     VoiceEvent event;
     while (events && xQueueReceive(events, &event, 0) == pdTRUE && voiceAvailable()) {
         switch (event) {
-            case VoiceEvent::Wake: if (view != View::Listening) draw(View::Listening); break;
+            case VoiceEvent::Wake:
+                if (view != View::Listening) draw(View::Listening);
+                break;
             case VoiceEvent::Timeout: draw(View::Waiting); break;
             case VoiceEvent::Temperature: draw(View::Temperature); break;
             case VoiceEvent::Clock: draw(View::Clock); break;
@@ -205,6 +260,13 @@ void loop() {
     }
     if ((view == View::Temperature || view == View::Clock || view == View::Fireworks) && age >= 3500)
         draw(View::Waiting);
+#if VOICE_STAGE >= 2
+    if (view == View::Listening) {
+        const uint32_t left = std::min(voiceWindowRemainingMs(), kRingWindowMs);
+        const bool blinking = left < 2000 && (now / 200) % 2;
+        renderRing(kRingDots * left / (int)kRingWindowMs, !blinking);
+    }
+#endif
     if (now - reported >= 10000) { reported = now; resources("running"); }
     delay(8);
 }

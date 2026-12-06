@@ -7,7 +7,8 @@ LIMIT=400
 cd "$(dirname "$0")/.."
 
 fail=0
-for f in src/*.rs src/*.c; do
+for f in src/*.rs src/*.c prototypes/voice_commands/*.cpp prototypes/voice_commands/*.h \
+         prototypes/voice_commands/*.ino; do
     [ -e "$f" ] || continue
     n=$(wc -l < "$f" | tr -d ' ')
     if [ "$n" -gt "$LIMIT" ]; then

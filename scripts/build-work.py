@@ -1,7 +1,10 @@
 """Build the ESP32-S3 firmware selected in default-work.txt."""
 
 import argparse
+import json
+import os
 from pathlib import Path
+import shlex
 import shutil
 import struct
 import subprocess
@@ -69,6 +72,40 @@ def voice_image(build_dir, model, output):
     output.write_bytes(image)
 
 
+def voice_wifi_flags(staging):
+    names = ("WIFI_SSID", "WIFI_PASS")
+    values = {}
+    local_config = ROOT / ".env.local"
+    if local_config.is_file():
+        for line in local_config.read_text(encoding="utf-8").splitlines():
+            key, equals, value = line.strip().removeprefix("export ").partition("=")
+            key = key.strip()
+            if equals and key in names and key not in os.environ:
+                if value[:1].isspace() and value.lstrip().startswith("#"):
+                    values[key] = ""
+                    continue
+                try:
+                    words = shlex.split(value)
+                except ValueError:
+                    raise ValueError(f"Invalid quoting for {key} in .env.local.") from None
+                if len(words) > 1 and not words[1].startswith("#"):
+                    raise ValueError(f"Quote the value of {key} in .env.local.")
+                values[key] = words[0] if words else ""
+    ssid, password = (os.environ.get(key, values.get(key, "")) for key in names)
+    if not ssid:
+        return None
+
+    config = staging / "voice_clock_config.h"
+    # An include path keeps the credentials out of command lines and build logs.
+    with config.open("x", encoding="ascii") as header:
+        config.chmod(0o600)
+        header.write("#pragma once\n")
+        for key, value in (("kVoiceClockSsid", ssid), ("kVoiceClockPass", password)):
+            literal = "".join(f"\\{byte:03o}" for byte in value.encode("utf-8"))
+            header.write(f'static constexpr char {key}[] = "{literal}";\n')
+    return f"compiler.cpp.extra_flags=-DVOICE_CLOCK_WIFI -I {json.dumps(str(staging), ensure_ascii=False)}"
+
+
 def build_voice(args, output):
     cli = args.arduino_cli or shutil.which("arduino-cli")
     if cli is None and sys.platform == "darwin" and MAC_ARDUINO_CLI.is_file():
@@ -76,8 +113,13 @@ def build_voice(args, output):
     if cli is None:
         raise ValueError("Arduino CLI not found. Install it or pass --arduino-cli.")
 
-    build_dir = TARGET / "voice-commands" / "build"
-    build_dir.mkdir(parents=True, exist_ok=True)
+    # Arduino CLI can recreate the build directory. Protect its parent so
+    # compiled objects containing the local Wi-Fi configuration stay private.
+    voice_target = TARGET / "voice-commands"
+    voice_target.mkdir(mode=0o700, parents=True, exist_ok=True)
+    voice_target.chmod(0o700)
+    build_dir = voice_target / "build"
+    build_dir.mkdir(exist_ok=True)
     # Arduino CLI may clear its build directory when configuration changes.
     model = output.with_name("cn-model.bin")
     run(sys.executable, SKETCH / "tools" / "pack_models.py", args.esp_sr_archive, model)
@@ -90,12 +132,29 @@ def build_voice(args, output):
         libraries = VOICE_DEPS / "libraries"
     if libraries is not None:
         command.extend(("--libraries", libraries))
+    wifi_flags = voice_wifi_flags(output.parent)
+    if wifi_flags:
+        command.extend(("--build-property", wifi_flags))
     run(*command, SKETCH)
     voice_image(build_dir, model, output)
 
 
+def print_status(message, *, failed=False):
+    stream, color = (sys.stderr, 31) if failed else (sys.stdout, 32)
+    if stream.isatty() and not os.environ.get("NO_COLOR"):
+        message = f"\x1b[{color}m{message}\x1b[0m"
+    print(message, file=stream)
+
+
+class BuildArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print_status(f"{self.prog}: error: {message}", failed=True)
+        self.exit(2)
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = BuildArgumentParser(description=__doc__)
     parser.add_argument("--arduino-cli", type=Path, help="path to Arduino CLI for work 4")
     parser.add_argument("--arduino-libraries", type=Path, help="additional Arduino library directory")
     parser.add_argument("--esp-sr-archive", type=Path, help="official ESP-SR 2.4.6 ZIP for work 4")
@@ -130,12 +189,13 @@ def main():
             build_rust(pending)
         pending.chmod(0o600)
         pending.replace(output)
-    print(f"Built work {work}: {output}")
-    print("To apply the startup selection, flash this image to the ESP32-S3 at 0x0.")
+    print_status(f"Built work {work}: {output}")
+    print("To flash this image to the ESP32-S3, run python3 scripts/flash-work.py.")
 
 
 if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        sys.exit(str(error))
+        print_status(f"Build failed: {error}", failed=True)
+        sys.exit(1)

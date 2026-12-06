@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 from select import select
 from threading import Event, Lock, Thread
+from time import time
 import termios
 import tty
 from urllib.parse import parse_qs, urlsplit
@@ -29,6 +30,7 @@ class LogBuffer:
         self.latest = 0
         self.status = "正在查找 ESP32"
         self.connected = False
+        self.released = False
 
     def add(self, data):
         stamp = datetime.now().astimezone().isoformat(timespec="milliseconds")
@@ -37,10 +39,11 @@ class LogBuffer:
             self.latest += 1
             self.lines.append((self.latest, stamp, text))
 
-    def set_status(self, message, connected=False):
+    def set_status(self, message, connected=False, *, released=False):
         with self.lock:
             self.status = message
             self.connected = connected
+            self.released = released
 
     def snapshot(self, after, stream):
         with self.lock:
@@ -60,14 +63,16 @@ class LogBuffer:
                 "limit": LIMIT,
                 "reset": reset,
                 "connected": self.connected,
+                "released": self.released,
                 "status": self.status,
             }
 
 
 def read_serial(port, baud, buffer, stop):
-    fd = os.open(port, os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
+    fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     original = None
     pending = bytearray()
+    clock_sent = False
     try:
         original = termios.tcgetattr(fd)
         tty.setraw(fd, termios.TCSANOW)
@@ -92,9 +97,19 @@ def read_serial(port, baud, buffer, stop):
                 pending.extend(parts[0])
                 continue
             pending.extend(parts[0])
-            buffer.add(pending)
-            for line in parts[1:-1]:
+            for line in (bytes(pending), *parts[1:-1]):
                 buffer.add(line)
+                line = line.removesuffix(b"\r")
+                if line.startswith(b"VOICE clock synced"):
+                    clock_sent = True
+                # Older work 4 builds announce readiness or print resource readings without requesting a clock.
+                legacy_ready = line == b"VOICE ready" or line.startswith(b"VOICE resource stage=")
+                if line == b"VOICE clock request" or (legacy_ready and not clock_sent):
+                    stamp = f"T{int(time())}\n".encode("ascii")
+                    try:
+                        clock_sent = os.write(fd, stamp) == len(stamp)
+                    except BlockingIOError:
+                        pass  # The next request or resource line can retry.
             pending = bytearray(parts[-1])
     finally:
         if pending:
@@ -122,8 +137,40 @@ def serial_worker(port, baud, buffer, stop):
         stop.wait(1)
 
 
-def handler_for(buffer, html):
+class SerialReader:
+    def __init__(self, port, baud, buffer):
+        self.port = port
+        self.baud = baud
+        self.buffer = buffer
+        self.lock = Lock()
+        self.stop = Event()
+        self.worker = None
+
+    def connect(self):
+        with self.lock:
+            if self.worker is None:
+                self.stop.clear()
+                self.buffer.set_status("正在查找 ESP32")
+                self.worker = Thread(
+                    target=serial_worker, args=(self.port, self.baud, self.buffer, self.stop), daemon=True
+                )
+                self.worker.start()
+
+    def release(self):
+        with self.lock:
+            if self.worker is not None:
+                self.stop.set()
+                self.worker.join()
+                self.worker = None
+            self.buffer.set_status("串口已释放，可以烧录", released=True)
+
+
+def handler_for(buffer, reader, html):
     class Handler(BaseHTTPRequestHandler):
+        def has_local_host(self):
+            port = self.server.server_port
+            return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
+
         def send_body(self, content, kind, filename=None):
             self.send_response(200)
             self.send_header("Content-Type", kind)
@@ -136,8 +183,7 @@ def handler_for(buffer, html):
             self.wfile.write(content)
 
         def do_GET(self):
-            port = self.server.server_port
-            if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            if not self.has_local_host():
                 self.send_error(403)
                 return
             url = urlsplit(self.path)
@@ -160,6 +206,20 @@ def handler_for(buffer, html):
             else:
                 self.send_error(404)
 
+        def do_POST(self):
+            if not self.has_local_host() or self.headers.get("Origin") != f"http://{self.headers['Host']}":
+                self.send_error(403)
+                return
+            if self.path == "/api/serial/release":
+                reader.release()
+            elif self.path == "/api/serial/connect":
+                reader.connect()
+            else:
+                self.send_error(404)
+                return
+            self.send_response(204)
+            self.end_headers()
+
         def log_message(self, *_):
             pass
 
@@ -176,18 +236,17 @@ def main():
     if baud is None:
         parser.error(f"unsupported serial baud rate: {args.baud}")
     buffer = LogBuffer()
-    stop = Event()
-    with ThreadingHTTPServer(("127.0.0.1", args.http_port), handler_for(buffer, PAGE.read_bytes())) as server:
-        worker = Thread(target=serial_worker, args=(args.port, baud, buffer, stop), daemon=True)
-        worker.start()
+    reader = SerialReader(args.port, baud, buffer)
+    handler = handler_for(buffer, reader, PAGE.read_bytes())
+    with ThreadingHTTPServer(("127.0.0.1", args.http_port), handler) as server:
+        reader.connect()
         print(f"ESP32 日志 · http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
         finally:
-            stop.set()
-            worker.join()
+            reader.release()
 
 
 if __name__ == "__main__":

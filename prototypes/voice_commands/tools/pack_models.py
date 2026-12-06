@@ -24,7 +24,10 @@ def pack(archive):
             Path(folder).name: [(name, source.read(f"model/{folder}/{name}")) for name in names]
             for folder, names in MODEL_FILES.items()
         }
-    models["fst"] = [("commands_cn.txt", b"1,kan wen du\n2,hun da ren\n3,hun da ren hun da ren\n4,kan shi jian\n5,fang yan hua\n")]
+    # Missing or empty startup lists crash ESP-SR 2.4.6. The legacy loader
+    # skips this record, and the app installs the BPE grammar before listening.
+    # A warning-free accepted startup row regressed on-device recognition.
+    models["fst"] = [("commands_cn.txt", "2,hun da ren,▁hun ▁da ▁ren\n".encode("utf-8"))]
     # ESP-SR pack_model.py format: fixed-width directory, then raw model data.
     offset = 4 + sum(36 + 40 * len(files) for files in models.values())
     header = bytearray(struct.pack("<I", len(models)))

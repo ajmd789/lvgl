@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>作品4 · 语音唤醒鲁棒性技术设计文档 v1.5</title>
+<style>
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", -apple-system, "Segoe UI", sans-serif;
+         background: #0e1420; color: #e8eef8; line-height: 1.75; font-size: 14px; }
+  a { color: #40d8ff; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .layout { display: flex; max-width: 1440px; margin: 0 auto; }
+  .side { width: 250px; flex: 0 0 250px; background: #151d2e; border-right: 1px solid #28334a;
+          padding: 22px 16px 60px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  .side h1 { font-size: 16px; color: #7fe3ff; margin: 0 0 4px; line-height: 1.45; }
+  .side .meta { font-size: 11px; color: #8a97ad; line-height: 1.7; margin-bottom: 16px; }
+  .side .toc { font-size: 12px; }
+  .side .toc a { display: block; padding: 4px 8px; border-radius: 5px; color: #b9c5d8; }
+  .side .toc a:hover { background: #1b263b; color: #7fe3ff; text-decoration: none; }
+  .side .toc .sub { padding-left: 22px; font-size: 11.5px; color: #8a97ad; }
+  .side .legend { margin-top: 20px; padding-top: 14px; border-top: 1px solid #28334a; font-size: 11px; color: #8a97ad; }
+  .side .legend b { color: #ffd166; font-weight: 500; }
+  .main { flex: 1; min-width: 0; padding: 30px 40px 100px; }
+  .hero { border: 1px solid #28334a; border-radius: 12px; background: linear-gradient(135deg, #151d2e, #101a2c);
+          padding: 22px 26px; margin-bottom: 26px; }
+  .hero h2 { margin: 0 0 8px; font-size: 24px; color: #e8eef8; }
+  .hero p { margin: 0; color: #a9b7cc; font-size: 13px; }
+  .tags { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .tag { font-size: 11px; padding: 2px 10px; border-radius: 999px; border: 1px solid #33405a;
+         background: #1b263b; color: #aab7cc; }
+  .tag.cyan { border-color: #40d8ff; color: #7fe3ff; }
+  .tag.green { border-color: #46d6b0; color: #9fe8c8; }
+  .tag.amber { border-color: #e8b34a; color: #ffd166; }
+  .tag.pink { border-color: #ff60c0; color: #ff9fd8; }
+  h2.sec { font-size: 19px; color: #7fe3ff; margin: 42px 0 14px; padding-bottom: 8px; border-bottom: 1px solid #28334a; }
+  h3 { font-size: 15px; color: #6fd3ff; margin: 26px 0 10px; letter-spacing: .3px; }
+  h4 { font-size: 13.5px; color: #ffd166; margin: 18px 0 8px; }
+  p { margin: 8px 0; }
+  ul, ol { padding-left: 22px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0 18px; font-size: 12.5px; }
+  th, td { border: 1px solid #28334a; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #1b263b; color: #7fe3ff; font-weight: 600; }
+  td { background: #121a29; }
+  tr:nth-child(even) td { background: #151d2e; }
+  table.compact th, table.compact td { padding: 5px 8px; font-size: 12px; }
+  code { font-family: "SF Mono", Consolas, "Liberation Mono", monospace; font-size: 12px;
+         background: #0b111c; border: 1px solid #28334a; border-radius: 4px; padding: 1px 5px; color: #9fe8c8; }
+  pre { background: #0b111c; border: 1px solid #33405a; border-radius: 8px; padding: 14px 16px;
+        overflow-x: auto; font-size: 12px; line-height: 1.6; margin: 12px 0 18px; }
+  pre code { background: none; border: none; padding: 0; color: #cfe4f5; font-size: 12px; }
+  pre .cm { color: #6f829e; }
+  pre .kw { color: #7fe3ff; }
+  pre .st { color: #ffd166; }
+  pre .fn { color: #9fe8c8; }
+  .card { border: 1px solid #28334a; border-radius: 10px; background: #151d2e; padding: 16px 18px; margin: 14px 0; }
+  .note { border-left: 3px solid #40d8ff; background: #122233; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .warn { border-left: 3px solid #ffd166; background: #2a2416; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .risk { border-left: 3px solid #ff60c0; background: #2a1626; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .k { color: #ffd166; font-variant-numeric: tabular-nums; }
+  .cy { color: #40e0ff; } .gr { color: #00ff4c; } .pk { color: #ff60c0; }
+  .small { font-size: 12px; color: #8a97ad; }
+  .phase { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 4px;
+           border: 1px solid #33405a; background: #1b263b; color: #aab7cc; white-space: nowrap; }
+  .phase.p0 { border-color: #6f829e; color: #c3cede; }
+  .phase.p1 { border-color: #40d8ff; color: #7fe3ff; }
+  .phase.p2 { border-color: #46d6b0; color: #9fe8c8; }
+  .phase.p3 { border-color: #e8b34a; color: #ffd166; }
+  .phase.p4 { border-color: #ff60c0; color: #ff9fd8; }
+  .ok { color: #46d6b0; }
+  .bad { color: #ff60c0; }
+  .mono { font-family: "SF Mono", Consolas, "Liberation Mono", monospace; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 1100px) { .side { display: none; } .main { padding: 24px 20px 80px; } .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <h1>作品4 · 语音唤醒<br>鲁棒性技术设计</h1>
+    <div class="meta">
+      技术设计文档 · v1.5<br>
+      2026-12-06 · 状态：STAGE=1 已部署，STAGE=5 回放待达标<br>
+      依据：台架串口记录与当前固件<br>
+      目标：智能体可据此直接实现<br>
+      ESP32-S3 / ESP-SR 2.4.6 / Arduino 3.3.10-cn
+    </div>
+    <div class="toc">
+      <a href="#s0">0. 一页结论</a>
+      <a href="#s1">1. 现状盘点</a>
+      <a class="sub" href="#s12">1.2 链路与代码位置</a>
+      <a class="sub" href="#s13">1.3 实测数据</a>
+      <a class="sub" href="#s14">1.4 缺陷清单</a>
+      <a href="#s2">2. 需求与验收口径</a>
+      <a href="#s3">3. 总体架构</a>
+      <a href="#s4">4. 详细设计</a>
+      <a class="sub" href="#s41">4.1 P0 观测层</a>
+      <a class="sub" href="#s42">4.2 P1 判定层</a>
+      <a class="sub" href="#s43">4.3 P2 电平</a>
+      <a class="sub" href="#s44">4.4 P3 前端降噪</a>
+      <a class="sub" href="#s45">4.5 P4 词表</a>
+      <a class="sub" href="#s46">4.6 P5 时序</a>
+      <a class="sub" href="#s47">4.7 P6 远期</a>
+      <a href="#s5">5. 接口与代码骨架</a>
+      <a href="#s6">6. 状态机与窗口</a>
+      <a href="#s7">7. 参数表</a>
+      <a href="#s8">8. 日志规范</a>
+      <a href="#s9">9. 验证方案</a>
+      <a href="#s10">10. 风险与坑位</a>
+      <a href="#s11">11. 实施计划</a>
+      <a href="#s12">12. 变更记录与校准</a>
+      <a href="#s13">13. 实测发现：词表路径错误</a>
+      <a href="#apx">附录 A / B / C</a>
+    </div>
+    <div class="legend">
+      分级开关：<b>VOICE_STAGE</b><br>
+      1 观测 · 2 判定 · 3 电平<br>
+      4 前端 · 5 时序<br>
+      <span class="small">每级可独立回滚</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="hero">
+      <h2>作品4「魂大人」语音唤醒鲁棒性技术设计</h2>
+      <p>把「有时唤不醒」拆成三类互不重叠的故障，逐层给出可独立验证、可独立回滚的改造方案。每一节都可直接落地为代码：参数集中、签名固定、日志字段固定、验收口径固定。</p>
+      <div class="tags">
+        <span class="tag cyan">ESP-SR 2.4.6</span>
+        <span class="tag cyan">单麦 INMP441</span>
+        <span class="tag amber">中文 MultiNet 7</span>
+        <span class="tag green">6 阶段渐进改造</span>
+        <span class="tag pink">含缺陷编号 D1–D12</span>
+      </div>
+    </div>
+
+    <h2 class="sec" id="s0">0. 一页结论</h2>
+
+    <p>当前「唤不醒」不是单一原因，而是<strong>三类故障叠加</strong>，且它们的修法互相独立：</p>
+
+    <table>
+      <tr><th style="width:120px">故障类型</th><th style="width:300px">表现</th><th>证据</th></tr>
+      <tr>
+        <td><strong>A 假性唤不醒</strong><br><span class="small">状态机问题</span></td>
+        <td>已经判定唤醒，5 秒窗口到点自动退回待唤醒页。用户看到的就是「喊了没反应」。</td>
+        <td>tmp.log 21:18:31.719 <code>wake p=0.969</code> → 21:18:36.726 <code>timeout</code>，5 次唤醒中有 1 次如此</td>
+      </tr>
+      <tr>
+        <td><strong>B 半吞</strong><br><span class="small">音频断流问题</span></td>
+        <td>检测帧缺失时 <code>mn-&gt;clean()</code> 清空解码器，正在说的词被腰斩</td>
+        <td>recognizer.cpp:116-125；PROGRESS.md 记录的 <code>rc=-1 bytes=0</code> 空帧</td>
+      </tr>
+      <tr>
+        <td><strong>C 真漏识别</strong><br><span class="small">前端与电平问题</span></td>
+        <td>安静时电平过低、电视噪声下信噪比不足，模型特征失真</td>
+        <td>口令置信度 0.149–0.445（5 词随机水平约 0.17–0.20）；唤醒置信度 0.286–0.975 摆动 3.4 倍</td>
+      </tr>
+    </table>
+
+    <p><strong>核心判断：</strong>模型不是瓶颈。同一说话人、同一短语的置信度摆动 3.4 倍，说明<strong>送入模型的特征本身不稳定</strong>；而代码里没有任何置信度门限（recognizer.cpp:137 直接放行），工作点漂在噪声边缘，因此「安静时掉下去、噪声里被推上去」，一个固定参数怎么调都不对。</p>
+
+    <div class="note">
+      <strong>改造主线：</strong>先把链路变成可观测（P0），再把判定变成可控（P1），然后修电平（P2）与前端（P3），最后才动词表（P4）与时序（P5）。<br>
+      P1 的收益最被低估：三类故障里 A 类完全由状态机造成，不需要任何 DSP 改动。
+    </div>
+
+    <div class="card">
+      <h4 style="margin-top:0">v1.1 落地状态</h4>
+      <p class="small" style="margin:0">
+      P0 已实现并通过编译校验：新增 <code>voice_params.h</code>、<code>voice_meter.h/.cpp</code>，
+      <code>recognizer.cpp</code> 改为参数化 + 全量观测，<code>voice_commands.ino</code> 增加 M/P/N/G/R 控制台键与倒计时环（P1，受 STAGE 门控）。
+      默认 <code>VOICE_STAGE=1</code>，即上机行为与旧固件等价，仅新增日志。文档与代码的一致性由
+      <code>scripts/check-voice-sync.py</code> 自动校准。
+      </p>
+    </div>
+
+    <h3>目标指标（验收线）</h3>
+    <table class="compact">
+      <tr><th>指标</th><th>定义</th><th style="width:110px">当前</th><th style="width:110px">目标</th></tr>
+      <tr><td>感知唤醒率</td><td>用户主观认为「醒了」的次数 / 有效喊话次数</td><td class="bad">约 60%（8 轮 5 成）</td><td class="ok">≥ 95%（安静 1 m）</td></tr>
+      <tr><td>电视场景唤醒率</td><td>60 dB(A) 背景音下的同口径</td><td class="bad">未达标，基本不可用</td><td class="ok">≥ 80%</td></tr>
+      <tr><td>误唤醒率</td><td>电视连续播放 1 小时内非唤醒词触发的次数</td><td>未测</td><td class="ok">≤ 1 次/小时</td></tr>
+      <tr><td>唤醒时延</td><td>说完最后一个音节 → 屏幕切到 Listening 态</td><td>未测</td><td class="ok">P95 ≤ 600 ms</td></tr>
+      <tr><td>内部 RAM 最低可用</td><td><code>internal_min</code></td><td>204,460 B</td><td class="ok">≥ 120,000 B</td></tr>
+      <tr><td>音频帧率</td><td><code>fps</code>，32 ms 帧应为 31</td><td>未测</td><td class="ok">≥ 30</td></tr>
+    </table>
+
+    <h2 class="sec" id="s1">1. 现状盘点</h2>
+
+    <h3>1.1 工程与运行环境</h3>
+    <table class="compact">
+      <tr><th style="width:150px">项</th><th>值</th></tr>
+      <tr><td>板卡</td><td>ESP32-S3，16 MiB Flash，8 MiB OPI PSRAM</td></tr>
+      <tr><td>麦克风</td><td>INMP441，I²S Philips 标准，16 kHz，32 bit 立体声时隙，取左声道高 16 位</td></tr>
+      <tr><td>引脚</td><td>BCLK GPIO5 / WS GPIO6 / DIN GPIO7；屏幕 CS 9 / DC 10 / MOSI 11 / SCK 12 / RST 18</td></tr>
+      <tr><td>软件栈</td><td>ESP32 Arduino Core 3.3.10-cn、ESP-IDF 5.5.4、ESP-SR 2.4.6、Adafruit GC9A01A 1.2.0</td></tr>
+      <tr><td>识别资源</td><td><code>mn7_cn</code> 模型分区 2,959,808 B；应用 1,490,496 B</td></tr>
+      <tr><td>构建</td><td><code>python3 scripts/build-work.py</code>，<code>default-work.txt</code> = 4</td></tr>
+    </table>
+
+    <h3 id="s12">1.2 链路与代码位置</h3>
+    <p>音频从 I²S 到屏幕反馈共四级，全部集中在 <code>prototypes/voice_commands/recognizer.cpp</code>（218 行）：</p>
+
+    <table class="compact">
+      <tr><th style="width:90px">级</th><th style="width:200px">代码位置</th><th>职责</th><th style="width:150px">当前关键配置</th></tr>
+      <tr><td>采集</td><td><code>initMic()</code> :26-36<br><code>feed()</code> :38-98</td><td>I²S 读 32 bit 立体声，取左槽 <code>&gt;&gt;16</code>，凑够 feed 帧长后送 AFE</td><td>DMA 6×240，read 超时 250 ms</td></tr>
+      <tr><td>前端</td><td><code>startRecognizer()</code> :191-218</td><td>AFE 分帧、可选降噪/AEC/AGC/VAD</td><td><code>aec/se/wakenet</code> 全关，LOW_COST，MORE_PSRAM</td></tr>
+      <tr><td>识别</td><td><code>detect()</code> :104-162</td><td>逐帧送 MultiNet，命中词表则发布事件</td><td>5 条词，窗口 5000 ms，无阈值</td></tr>
+      <tr><td>呈现</td><td><code>voice_commands.ino</code> :175-210</td><td>队列消费、绘屏、3.5 s 回待唤醒</td><td>无窗口倒计时反馈</td></tr>
+    </table>
+
+    <h4>AFE 实际生效的算子</h4>
+    <table class="compact">
+      <tr><th>算子</th><th style="width:80px">状态</th><th>影响</th></tr>
+      <tr><td>AEC 回声消除</td><td class="bad">关闭</td><td>当前无喇叭，可接受；并入作品 1–3 播提示音后必须开，否则自身声音灌入识别</td></tr>
+      <tr><td>SE 波束成形</td><td class="bad">关闭</td><td>单麦无空间信息，关闭是正确取舍，不要试图开启</td></tr>
+      <tr><td>NS 降噪</td><td class="bad">关闭</td><td><strong>主要短板</strong>。电视人声类噪声与唤醒词频谱重合，无 NS 时 SNR 压至 0 dB 附近</td></tr>
+      <tr><td>AGC 自动增益</td><td class="bad">关闭</td><td><strong>次要短板</strong>。安静环境 1 m 说话电平仅约 −60 dBFS，特征整体偏移</td></tr>
+      <tr><td>VAD 语音活动</td><td class="ok">开启</td><td>结果已随 <code>fetch</code> 返回（<code>frame-&gt;vad_state</code>），但代码未使用</td></tr>
+    </table>
+
+    <h3 id="s13">1.3 实测数据（tmp.log，2026-12-05 21:17–21:19）</h3>
+
+    <table class="compact">
+      <tr><th style="width:130px">事件</th><th>唤醒词 p</th><th>口令 p</th><th>wake→cmd</th><th>结论</th></tr>
+      <tr><td>21:17:56 → 21:18:00</td><td>0.975</td><td>0.445</td><td>4068 ms</td><td>仅剩 0.9 s 窗口余量</td></tr>
+      <tr><td>21:18:10 → 21:18:12</td><td>0.655</td><td>0.195</td><td>2509 ms</td><td>口令置信度接近随机</td></tr>
+      <tr><td>21:18:31 → 21:18:36</td><td>0.969</td><td>—</td><td class="bad">超时</td><td class="bad">A 类假性唤不醒</td></tr>
+      <tr><td>21:18:41 → 21:18:44</td><td class="bad">0.286</td><td>0.149</td><td>2474 ms</td><td>低置信度仍被放行</td></tr>
+      <tr><td>21:18:54 → 21:18:57</td><td>0.436</td><td>0.190</td><td>2725 ms</td><td>同上</td></tr>
+    </table>
+
+    <div class="grid2">
+      <div class="card">
+        <h4 style="margin-top:0">口令置信度的含义</h4>
+        <p class="small" style="margin:0">词表 5 条 + 未识别类，随机水平约 1/6 ≈ <span class="k">0.17</span>。实测 0.149–0.445 全部低于 0.5，说明声学匹配度极差。这不是「模型不认识这些话」，而是<strong>输入分布偏离训练分布</strong>。</p>
+      </div>
+      <div class="card">
+        <h4 style="margin-top:0">唤醒置信度的方差</h4>
+        <p class="small" style="margin:0">0.286 → 0.975，跨度 <span class="k">3.4×</span>。同一说话人同一短语不可能有此方差，唯一解释是链路增益/噪声在变。<strong>方差本身就是故障指标</strong>，改造后应显著收敛。</p>
+      </div>
+    </div>
+
+    <h3 id="s14">1.4 缺陷清单</h3>
+    <p>实施时按编号逐条对照，每条都对应后续某一阶段的具体改动。禁止跳过 P0 直接改 P1。</p>
+    <table class="compact">
+      <tr><th style="width:52px">编号</th><th style="width:150px">位置</th><th>缺陷</th><th style="width:120px">影响</th><th style="width:64px">措施</th></tr>
+      <tr><td>D1</td><td>:72</td><td><code>&gt;&gt;16</code> 之后无任何放大，未启用 AGC</td><td>安静环境特征偏移</td><td><span class="phase p2">P2</span></td></tr>
+      <tr><td>D2</td><td>:200-203</td><td><code>ns_init</code> 未设，降噪实际关闭</td><td>电视场景不可用</td><td><span class="phase p3">P3</span></td></tr>
+      <tr><td>D3</td><td>:137</td><td>拿到 <code>results</code> 即放行，无概率与 margin 门限</td><td>工作点不可控</td><td><span class="phase p1">P1</span></td></tr>
+      <tr><td>D4</td><td>:111-115</td><td>硬窗口 5 s，且与 MultiNet 内部 timeout 双计时</td><td>A 类假性唤不醒</td><td><span class="phase p1">P1</span></td></tr>
+      <tr><td>D5</td><td>:116-125</td><td>断帧即 <code>mn-&gt;clean()</code></td><td>B 类半吞</td><td><span class="phase p5">P5</span></td></tr>
+      <tr><td>D6</td><td>:165-169</td><td><code>hun da ren</code> 与 <code>hun da ren hun da ren</code> 共前缀抢分</td><td>margin 被压扁</td><td><span class="phase p4">P4</span></td></tr>
+      <tr><td>D7</td><td>:165-169</td><td><code>kan wen du</code> 与 <code>kan shi jian</code> 共享 <code>kan</code> 前缀</td><td>同上</td><td><span class="phase p4">P4</span></td></tr>
+      <tr><td>D8</td><td>:20</td><td><code>readTimeoutMs=250</code>，单次读阻塞最长 250 ms</td><td>断流时长时间饥饿</td><td><span class="phase p5">P5</span></td></tr>
+      <tr><td>D9</td><td>:27</td><td>DMA 描述符 6×240（90 ms 缓冲）</td><td>抗调度抖动余量小</td><td><span class="phase p5">P5</span></td></tr>
+      <tr><td>D10</td><td>:216-217</td><td><code>detect</code> 与 <code>loop()</code>/SPI/DHT 同在 core 1</td><td>绘图与 DHT 关中断推迟识别</td><td><span class="phase p5">P5</span></td></tr>
+      <tr><td>D11</td><td>全局</td><td>无电平、帧率、丢帧、margin 观测</td><td>所有调参靠猜</td><td><span class="phase p0">P0</span></td></tr>
+      <tr><td>D12</td><td>voice_commands.ino:187</td><td>唤醒后界面无倒计时，用户无法感知「正在听」</td><td>主观成功率被低估</td><td><span class="phase p1">P1</span></td></tr>
+    </table>
+
+    <p class="small">v1.1 状态：D1–D12 的代码改动均已完成并编译通过，默认 <code>VOICE_STAGE=1</code> 下只有 D11（观测）生效，其余按阶段逐级开启。实机数据尚未采集，第 9 节的验收表仍为空。</p>
+
+    <h2 class="sec" id="s2">2. 需求与验收口径</h2>
+
+    <h3>2.1 场景定义</h3>
+    <table class="compact">
+      <tr><th style="width:90px">场景</th><th>环境</th><th>距离</th><th>用法</th></tr>
+      <tr><td>S1 安静</td><td>背景 &lt; 40 dB(A)，无电视</td><td>0.3–1.0 m</td><td>主验收场景，必须接近全命中</td></tr>
+      <tr><td>S2 电视</td><td>电视人声节目 55–65 dB(A)，与说话人同向</td><td>1.0–2.0 m</td><td>最恶劣场景，决定产品可用性</td></tr>
+      <tr><td>S3 远场</td><td>安静，2.0–3.0 m</td><td>2.0–3.0 m</td><td>能力边界，允许不达标但要记录</td></tr>
+      <tr><td>S4 误唤醒</td><td>电视连续播放 60 min，无人说话</td><td>—</td><td>统计 FPR</td></tr>
+    </table>
+
+    <h3>2.2 指标定义（必须按此口径统计，否则结论不可比）</h3>
+    <pre><code><span class="cm">// 有效喊话次数：一次「喊唤醒词 → 观察 12 s」为一个样本，中途重喊算新样本</span>
+感知唤醒率 = 记作「醒了」的样本数 / 有效样本数
+  「醒了」= 发出 Wake 事件 且 (窗口内完成动作 或 用户看到倒计时环)
+  仅发出 Wake 事件但界面无反馈、用户未察觉 → <span class="st">不计为成功</span>
+
+真唤醒率 = 窗口内发出 Wake 事件的样本数 / 有效样本数
+  (用于区分「识别没命中」与「状态机把结果吞了」)
+
+误唤醒率 FPR = 60 min 内非唤醒词触发的 Wake 事件数 / 1 h
+
+唤醒时延 = t(屏幕进入 Listening) - t(唤醒词最后一个音节结束)
+  取 P50 / P95，只统计命中样本</code></pre>
+
+    <h3>2.3 目标值</h3>
+    <table class="compact">
+      <tr><th>指标</th><th style="width:90px">S1 安静</th><th style="width:90px">S2 电视</th><th style="width:90px">S3 远场</th><th style="width:90px">S4</th></tr>
+      <tr><td>感知唤醒率</td><td class="ok">≥ 95%</td><td class="ok">≥ 80%</td><td>≥ 60%</td><td>—</td></tr>
+      <tr><td>真唤醒率</td><td class="ok">≥ 97%</td><td class="ok">≥ 85%</td><td>≥ 65%</td><td>—</td></tr>
+      <tr><td>误唤醒率</td><td>≤ 0.5/h</td><td>≤ 1/h</td><td>—</td><td class="ok">≤ 1/h</td></tr>
+      <tr><td>唤醒时延 P95</td><td colspan="3" class="ok">≤ 600 ms</td><td>—</td></tr>
+    </table>
+    <p class="small">样本量：每场景每轮 30 次，两人（男/女）各 15 次；电视场景使用同一段节目录像，避免内容漂移。</p>
+
+    <h3>2.4 非目标</h3>
+    <ul>
+      <li>不提升动作口令的语义理解能力（词表只是识别，不是 NLU）。</li>
+      <li>不引入语音合成与播报（无喇叭，反馈一律走屏幕）。</li>
+      <li>不在本设计内解决「自定义唤醒词」问题；WakeNet 定制训练属 P6，需外部资源。</li>
+      <li>不修改 Rust 工程（作品 1–3）与分区表。</li>
+    </ul>
+
+    <h2 class="sec" id="s3">3. 总体架构</h2>
+
+    <h3>3.1 任务与核分配（目标态）</h3>
+    <p>把整条音频链路收拢到 core 0，让 core 1 只做 UI，从结构上消除 D10。</p>
+
+    <table class="compact">
+      <tr><th style="width:150px">任务</th><th style="width:70px">核</th><th style="width:70px">优先级</th><th style="width:90px">栈</th><th>职责</th></tr>
+      <tr><td><code>mic-feed</code></td><td>0</td><td>6</td><td>6144</td><td>I²S 阻塞读 → 拼帧 → 电平统计 → <code>afe-&gt;feed</code></td></tr>
+      <tr><td><code>afe</code> 内部</td><td>0</td><td>5</td><td>由库分配</td><td>NS/AGC/VAD 处理（<code>afe_perferred_core=0</code>, <code>priority=5</code>）</td></tr>
+      <tr><td><code>voice-detect</code></td><td>0</td><td>4</td><td>8192</td><td><code>fetch_with_delay</code> → 判定 → 窗口状态机 → 发事件</td></tr>
+      <tr><td><code>loop</code>（Arduino）</td><td>1</td><td>1</td><td>默认</td><td>SPI 绘屏、DHT11、串口命令、队列消费</td></tr>
+    </table>
+
+    <div class="warn">
+      <strong>约束：</strong><code>detect</code> 移到 core 0 后，与 <code>mic-feed</code> 同核。二者不冲突——<code>feed</code> 绝大多数时间阻塞在 <code>i2s_channel_read</code>，<code>detect</code> 绝大多数时间阻塞在 <code>fetch_with_delay</code>。若实测发现 core 0 饱和（<code>fps</code> &lt; 30），把 <code>detect</code> 优先级提到 7 并保留在 core 0，<strong>不要</strong>退回 core 1。
+    </div>
+
+    <h3>3.2 模块拆分（对齐 CODE_CONVENTIONS.md R1：单文件 ≤ 400 行）</h3>
+    <p>现状 <code>recognizer.cpp</code> 218 行，加入 P0–P5 会突破上限，按下表拆分。沿用 R2 的职责表风格，列「只负责 / 禁止」。</p>
+
+    <table class="compact">
+      <tr><th style="width:170px">文件</th><th>只负责</th><th style="width:230px">禁止</th><th style="width:70px">实际行数</th></tr>
+      <tr><td><code>voice_params.h</code></td><td>全部可调常量、分级开关、枚举</td><td>任何逻辑、任何 include esp-sr 之外的头</td><td>59</td></tr>
+      <tr><td><code>voice_decision.h</code></td><td>判定（<code>judge</code>）、窗口（<code>Window</code>/<code>tickWindow</code>），header-only</td><td>硬件访问、esp-sr 调用</td><td>57</td></tr>
+      <tr><td><code>voice_meter.h/.cpp</code></td><td>原子计数器、电平统计、日志行格式化</td><td>判定、状态机、屏幕、esp-sr 类型</td><td>80</td></tr>
+      <tr><td><code>voice_vocabulary.h/.cpp</code></td><td>命令 id 常量、词表注册与回退、三词对照词表</td><td>屏幕、串口、AFE 配置</td><td>90</td></tr>
+      <tr><td><code>recognizer.cpp</code></td><td>esp-sr 初始化、feed/detect 任务、事件发布</td><td>屏幕、DHT、串口命令解析、词表内容</td><td>355</td></tr>
+      <tr><td><code>voice_commands.ino</code></td><td>队列消费、绘屏、Listening 倒计时环、串口命令</td><td>直接调 esp-sr</td><td>268</td></tr>
+    </table>
+
+    <p class="small">拆分后 <code>recognizer.cpp</code> 为 355 行，满足 CODE_CONVENTIONS R1 的 400 行上限；<code>voice_decision.h</code> 拆出的另一个好处是判定与窗口不依赖任何硬件，可在 PC 上直接用断言测试。</p>
+
+    <h3>3.3 分级开关</h3>
+    <p>所有改造受 <code>VOICE_STAGE</code> 单一宏控制，便于现场 A/B 与逐级回滚：</p>
+    <table class="compact">
+      <tr><th style="width:120px">VOICE_STAGE</th><th>启用内容</th><th style="width:160px">回滚动作</th></tr>
+      <tr><td><code>1</code></td><td>P0 观测（meter / pipeline / counter）</td><td>设 0，行为与原固件完全一致</td></tr>
+      <tr><td><code>2</code></td><td>+ P1 判定层（门限、margin、去抖、窗口、倒计时环）</td><td>设 1，判定退化为「无门限 + 5 s」</td></tr>
+      <tr><td><code>3</code></td><td>+ P2 电平（AGC 或 linear_gain）</td><td>设 2，AGC 关闭、增益 1.0</td></tr>
+      <tr><td><code>4</code></td><td>+ P3 前端（NS + VAD 参数）</td><td>设 3，NS 关闭</td></tr>
+      <tr><td><code>5</code></td><td>+ P5 时序（DMA、核绑定、断帧恢复）</td><td>设 4，恢复 6×240 / core 1 / 立即 clean</td></tr>
+    </table>
+
+    <h2 class="sec" id="s4">4. 详细设计</h2>
+
+    <h3 id="s41">4.1 <span class="phase p0">P0</span> 观测层</h3>
+    <p>目标：把「靠猜」变成「靠看」。不改任何判定逻辑，全部新代码受 <code>VOICE_STAGE &gt;= 1</code> 保护。</p>
+
+    <h4>4.1.1 必须采集的量</h4>
+    <table class="compact">
+      <tr><th style="width:120px">量</th><th>来源</th><th>为什么需要</th></tr>
+      <tr><td><code>in</code></td><td>feed 里对拼好的 PCM 求 RMS</td><td>唯一能回答「麦克风到底收到多大声」的数；必须在 AFE <strong>之前</strong>测</td></tr>
+      <tr><td><code>peak</code></td><td>同一帧取绝对值最大</td><td>判断是否削顶，以及增益是否过头</td></tr>
+      <tr><td><code>afe</code></td><td><code>frame-&gt;data_volume</code></td><td>AFE 内部算好的输入音量（AGC 之前），与 <code>in</code> 对比可定位前端损耗</td></tr>
+      <tr><td><code>vad</code></td><td><code>frame-&gt;vad_state</code></td><td>软窗口延长的依据，也可验证 VAD 是否误判</td></tr>
+      <tr><td><code>fps</code></td><td>detect 侧帧计数差分</td><td>直接暴露时序饥饿；32 ms 帧应为 31</td></tr>
+      <tr><td><code>drop/gap</code></td><td>原子计数器</td><td>区分「识别不准」与「音频没送到」</td></tr>
+      <tr><td><code>rb</code></td><td><code>frame-&gt;ringbuff_free_pct</code></td><td>环形缓冲水位，接近满说明持续供不上</td></tr>
+      <tr><td><code>p / p2 / m</code></td><td><code>results-&gt;prob[0..1]</code></td><td>定阈值与 margin 的唯一依据</td></tr>
+    </table>
+
+    <div class="note">
+      <strong>关于 <code>print_pipeline</code>：</strong>头文件里确实有 <code>afe-&gt;print_pipeline()</code>，但在 ESP-SR 2.4.6 的 Arduino 构建中调用后<strong>不输出任何内容</strong>（已实测）。因此改为由我们自己汇总配置位，输出
+      <code>VOICE pipe aec=0 se=0 wn=0 ns=0 agc=0 vad=1 stage=1</code>。
+      它直接来自 <code>kNsEnable</code>/<code>kAgcEnable</code>/<code>VOICE_STAGE</code>，与真实配置同源，比依赖库的打印可靠。
+    </div>
+
+    <h4>4.1.2 电平测量位置</h4>
+    <p>测量在 <code>feed()</code> 拼满一帧之后、<code>afe-&gt;feed</code> 之前调用，实现位于 <code>voice_meter.cpp</code>。必须在这个位置测：这是送进 AFE 的原始信号，能区分「麦克风没声音」与「前端处理坏了」。</p>
+    <pre><code><span class="cm">// recognizer.cpp, feed(): 拼满一帧之后</span>
+meter::measure(pcm, samples);
+const int fed = afe-&gt;feed(front, pcm);</code></pre>
+    <pre><code><span class="cm">// voice_meter.cpp</span>
+<span class="kw">void</span> measure(<span class="kw">const</span> int16_t *pcm, <span class="kw">int</span> samples) {
+    int64_t energy = 0;
+    <span class="kw">int</span> peak = 0;
+    <span class="kw">for</span> (<span class="kw">int</span> i = 0; i &lt; samples; ++i) {
+        <span class="kw">const</span> <span class="kw">int</span> v = pcm[i];
+        energy += static_cast&lt;int64_t&gt;(v) * v;
+        <span class="kw">const</span> <span class="kw">int</span> a = v &lt; 0 ? -v : v;
+        <span class="kw">if</span> (a &gt; peak) peak = a;
+    }
+    <span class="kw">const</span> <span class="kw">float</span> rms = sqrtf(static_cast&lt;<span class="kw">float</span>&gt;(static_cast&lt;<span class="kw">double</span>&gt;(energy) / samples));
+    micRmsDb10.store(toDb10(rms));
+    micPeakDb10.store(peak ? toDb10(static_cast&lt;<span class="kw">float</span>&gt;(peak)) : kNoLevel);
+}</code></pre>
+    <p class="small">512 点求平方和加一次 sqrt/log，几个微秒，一帧 32 ms，可忽略。</p>
+
+    <div class="warn">
+      用 <code>atomic&lt;int32_t&gt;</code> 存 dB×10，<strong>不要</strong>用 <code>atomic&lt;float&gt;</code>——后者在 Xtensa 上会退化到 libatomic 的锁实现。取用侧统一按 <code>load() / 10.0f</code> 格式化。
+    </div>
+
+    <h4>4.1.3 串口调试命令（现场 A/B 必须）</h4>
+    <p>在 <code>pollSerial()</code> 中新增，不得与现有的 <code>?</code> / <code>T</code> 冲突：</p>
+    <table class="compact">
+      <tr><th style="width:60px">键</th><th>作用</th><th style="width:220px">输出</th></tr>
+      <tr><td><code>M</code></td><td>立即打印一行 meter（不等周期，<code>fps=0</code>）</td><td><code>VOICE meter ...</code></td></tr>
+      <tr><td><code>P</code></td><td>打印 AFE 算子链</td><td><code>VOICE pipe begin</code> + 算子链 + <code>VOICE pipe end</code></td></tr>
+      <tr><td><code>N</code></td><td>运行时切换 NS（<code>enable_ns</code> / <code>disable_ns</code>）</td><td><code>VOICE ns=on</code> / <code>VOICE ns=off</code>；STAGE &lt; 4 时回 <code>VOICE ns=off stage</code></td></tr>
+      <tr><td><code>G</code></td><td>增益在 1/2/4/6/8 间循环（AGC 关闭时生效）</td><td><code>VOICE gain=4.0</code>；AGC 开启时回 <code>VOICE gain locked by AGC</code></td></tr>
+      <tr><td><code>R</code></td><td>清零所有计数器，便于单次实验</td><td><code>VOICE counters reset</code></td></tr>
+    </table>
+    <p class="small"><code>N</code> 的价值在于：同一段电视节目，一次开一次关，30 秒内就能给出「NS 到底有没有用」的结论，不用来回烧固件。</p>
+
+    <h4>4.1.4 所有词实时打印（与 esp32-logs.py 联用）</h4>
+    <p>原固件只在命中词表时输出一行，等于只能看见「成功的那些」。要定位「它到底听成了什么」，必须把每一次解码结果都打出来，包括没命中词表的。</p>
+
+    <p>实现方式是新增一行 <code>heard</code>，在 <code>state == ESP_MN_STATE_DETECTED</code> 且 <code>raw_string</code> 非空时输出，先于任何判定分支：</p>
+<pre><code><span class="cm">// recognizer.cpp, detect()</span>
+<span class="kw">const</span> <span class="kw">auto</span> *result = mn-&gt;get_results(decoder);
+<span class="kw">const</span> <span class="kw">float</span> p1 = result &amp;&amp; result-&gt;num &gt; 0 ? result-&gt;prob[0] : 0.0f;
+<span class="kw">const</span> <span class="kw">float</span> p2 = result &amp;&amp; result-&gt;num &gt; 1 ? result-&gt;prob[1] : 0.0f;
+<span class="kw">if</span> (kLogAllWords &amp;&amp; result &amp;&amp; result-&gt;raw_string[0]) {
+    Serial.printf(<span class="st">"VOICE heard raw=\"%s\" str=\"%s\" n=%d p=%.3f\n"</span>,
+                  result-&gt;raw_string, result-&gt;string, result-&gt;num, p1);
+}</code></pre>
+
+    <p><code>raw</code> 是不带命令图的解码原文，<code>str</code> 是套用词图后的结果。<code>n=0</code> 表示这一句没有匹配到任何注册词条——这正是以前完全看不见的那一类。</p>
+
+    <div class="warn">
+      <strong>能力边界必须说清楚：</strong>MultiNet 是命令词解码器，不是通用转写。<code>raw_string</code> 只包含它能拼出的音节串，且 <code>state</code> 只在命中词图（DETECTED）时才可取到结果；完全无关的说话通常停在 <code>DETECTING</code>，到 <code>TIMEOUT</code> 才结束。所以 <code>heard</code> 是「它解码出的所有词」，不是「屋里说过的所有话」。要做到后者的实时转写，需要额外的 ASR 模型，不在本项目的算力预算内。
+    </div>
+
+    <p>与 <code>scripts/esp32-logs.py</code> 联用：该脚本已把串口逐行推到浏览器，无需改动就能看到 <code>heard</code> 流。建议在搜索框输入 <code>VOICE heard</code> 只看识别流，输入 <code>reason=</code> 只看拒绝原因，输入 <code>VOICE meter</code> 看电平。三者交叉即可定位「是没听见、没听懂、还是被状态机丢了」。</p>
+
+    <h4>4.1.5 P0 完成判据</h4>
+    <ol>
+      <li>连续运行 10 min，<code>fps</code> 稳定在 30–31，<code>drop</code>/<code>gap</code> 不增长。</li>
+      <li>安静环境正常说话，<code>in</code> 有明确读数，且与「不说话」相差 ≥ 15 dB。</li>
+      <li><code>VOICE pipe</code> 输出与实际配置一致。</li>
+      <li>一次完整「唤醒 + 口令」流程产出 1 行 <code>wake</code> + 1 行 <code>cmd</code>，字段齐全。</li>
+    </ol>
+
+    <h3 id="s42">4.2 <span class="phase p1">P1</span> 判定层</h3>
+
+    <h4>4.2.1 两级接受条件</h4>
+    <p>取代现状的「有结果就放行」。判定函数必须返回枚举而非布尔，以便日志区分拒绝原因：</p>
+
+<pre><code><span class="kw">enum class</span> Verdict { Accept, LowProb, LowMargin };
+
+<span class="cm">// p1 = prob[0]，p2 = prob[1]（num &lt; 2 时记 0）</span>
+Verdict judge(<span class="kw">float</span> p1, <span class="kw">float</span> p2) {
+    <span class="kw">if</span> (p1 &gt;= kAcceptHigh) <span class="kw">return</span> Verdict::Accept;           <span class="cm">// 高置信度，单次即收</span>
+    <span class="kw">if</span> (p1 &lt; kAcceptLow) <span class="kw">return</span> Verdict::LowProb;
+    <span class="kw">if</span> (p1 - p2 &lt; kAcceptMargin) <span class="kw">return</span> Verdict::LowMargin;
+    <span class="kw">return</span> Verdict::Accept;
+}</code></pre>
+
+    <table class="compact">
+      <tr><th style="width:140px">参数</th><th style="width:80px">初值</th><th>依据与调法</th></tr>
+      <tr><td><code>kAcceptHigh</code></td><td>0.60</td><td>日志中最高口令置信度 0.445，说明当前链路达不到；P2/P3 完成后应普遍 &gt; 0.7。先设 0.60，若误唤醒多则升到 0.7</td></tr>
+      <tr><td><code>kAcceptLow</code></td><td>0.35</td><td>低于此值不值得用 margin 兜底，直接丢弃。这个值也决定了「宁漏不误」的倾向</td></tr>
+      <tr><td><code>kAcceptMargin</code></td><td>0.12</td><td>防「两条词条分数都很高」的模糊命中；D6/D7 修好后此值可降到 0.08</td></tr>
+    </table>
+
+    <div class="note">
+      <strong>为什么不直接 <code>mn-&gt;set_det_threshold()</code> 了事：</strong>该接口只按单一概率裁剪，无法表达 margin，且会连带过滤掉唤醒词。<strong>策略</strong>：把 <code>set_det_threshold</code> 设为 0（或极小值），把全部判定收归 <code>judge()</code>，这样阈值逻辑只有一处、可日志、可 A/B。若实测发现关闭内部阈值后误报暴涨，再设 0.2 作为粗筛。
+    </div>
+
+    <h4>4.2.2 去抖</h4>
+    <p>同一 <code>command_id</code> 在 <code>kDebounceMs</code>（500 ms）内重复命中只计一次。多帧重复命中是 MultiNet 的正常行为，不去抖会导致一次说话触发两次绘屏。</p>
+
+    <h4>4.2.3 渲染态与事件</h4>
+    <p>保留现有 <code>VoiceEvent</code> 六值，<strong>不新增枚举</strong>（避免 UI 侧大改）。窗口状态由 <code>recognizer</code> 内部维护，UI 只需在收到 <code>Wake</code> 时记下时刻，自行画倒计时环；收到 <code>Timeout</code> 时收环。<code>Wake</code> 的 <code>repeat=1</code> 情形同样发 <code>Wake</code>，UI 侧表现为「环重置」。</p>
+
+    <h4>4.2.4 倒计时环（D12，直接决定感知唤醒率）</h4>
+    <p>在 <code>View::Listening</code> 上叠加一圈进度环，长度 = 剩余窗口比例，最后 2 s 闪烁。Adafruit_GFX 没有画弧接口，用「每 6° 一个小圆点」实现，半径 113 与现有圆框重合、起始角 −90°、顺时针。</p>
+<pre><code><span class="cm">// voice_commands.ino</span>
+constexpr <span class="kw">int</span> kRingDots = 60;
+<span class="kw">const</span> <span class="kw">uint32_t</span> kRingWindowMs = kArmWindowUs / 1000;
+
+<span class="kw">void</span> ringDot(<span class="kw">int</span> index, uint16_t color) {
+    <span class="kw">const</span> <span class="kw">float</span> angle = (-90.0f + index * (360.0f / kRingDots)) * PI / 180.0f;
+    panel.fillCircle(120 + lroundf(cosf(angle) * 113), 120 + lroundf(sinf(angle) * 113), 2, color);
+}</code></pre>
+    <p>只写变化的部分：环只会随时间收缩，所以收缩时抹掉尾部几个点即可；闪烁时整体擦除再从 0 重画。一次倒计时总共约 60 个半径 2 的小圆，远小于一次 <code>fillScreen</code>。</p>
+<pre><code><span class="cm">// loop() 内，受 VOICE_STAGE &gt;= 2 门控</span>
+<span class="kw">if</span> (view == View::Listening) {
+    <span class="kw">const</span> <span class="kw">uint32_t</span> listenAge = now - listenAt;
+    <span class="kw">const</span> <span class="kw">int</span> left = listenAge &lt; kRingWindowMs ? (<span class="kw">int</span>)(kRingWindowMs - listenAge) : 0;
+    <span class="kw">const</span> <span class="kw">bool</span> blinking = left &lt; 2000 &amp;&amp; (now / 200) % 2;
+    renderRing(kRingDots * left / (<span class="kw">int</span>)kRingWindowMs, !blinking);
+}</code></pre>
+    <p class="small"><code>draw()</code> 内的 <code>fillScreen</code> 已清屏，因此把 <code>ringDots</code> 重置为 −1，下一帧从 0 全画一遍，避免残影。</p>
+
+    <h4>4.2.5 P1 完成判据</h4>
+    <ol>
+      <li>日志中出现 <code>VOICE reject ... reason=margin</code> 这类行，说明门限在工作。</li>
+      <li>5 s 超时事件不再让用户困惑：倒计时环可见，超时后环消失并可立即重喊。</li>
+      <li>同一场景 30 次，「感知唤醒率」相比 P0 基线提升 ≥ 15 个百分点（多数来自 A 类故障消失）。</li>
+    </ol>
+
+    <h3 id="s43">4.3 <span class="phase p2">P2</span> 电平与增益</h3>
+
+    <p>INMP441 灵敏度 −26 dBFS @ 94 dB SPL，1 m 处正常说话约 60 dB SPL，落到麦克风约 −60 dBFS。MultiNet 的 MFCC 在正常电平语料上训练，输入整体偏低 20–30 dB 会让 log-mel 全部下移，直接偏离训练分布。</p>
+
+    <h4>4.3.1 两种方案，优先 AGC</h4>
+    <table class="compact">
+      <tr><th style="width:110px">方案</th><th>配置</th><th style="width:180px">优点</th><th style="width:180px">缺点</th></tr>
+      <tr>
+        <td><strong>A 首选</strong><br>WebRTC AGC</td>
+        <td><code>cfg-&gt;agc_init = true</code><br><code>agc_target_level_dbfs = 3</code>（−3 dBFS）<br><code>agc_compression_gain_db = 15</code><br><code>agc_mode = AFE_AGC_MODE_WEBRTC</code></td>
+        <td>自动适应远近，近距离不削顶</td>
+        <td>有压缩，短促音节可能被压；需实测时延影响</td>
+      </tr>
+      <tr>
+        <td><strong>B 回退</strong><br>固定线性增益</td>
+        <td><code>afe_adjust_gain(pcm, samples, runtimeGain)</code><br>在 <code>feed()</code> 里对 PCM 就地放大，初值 <code>kLinearGain = 4.0</code>（范围 2–8）</td>
+        <td>行为确定，无压缩失真；<strong>可运行时调</strong>，配合 <code>G</code> 键做 A/B</td>
+        <td>近距离大喊会削顶，需配合 4.3.2 的保护</td>
+      </tr>
+    </table>
+
+    <div class="note">
+      <strong>为什么不用 <code>cfg-&gt;afe_linear_gain</code>：</strong>该字段只在 <code>create_from_config</code> 时生效，改一次就要重烧固件，与「现场用串口 A/B」的调试方式冲突。改用 <code>afe_adjust_gain()</code> 在 AFE 之前施加，效果等价（都在 MFCC 之前改变幅度）且可实时调整，<code>cfg-&gt;afe_linear_gain</code> 保持默认 1.0。
+    </div>
+
+    <div class="note">
+      <strong>关键细节：</strong><code>data_volume</code> 是 <strong>AGC 之前</strong> 的量（头文件明确注明），所以开启 AGC 后 <code>VOICE meter</code> 的 <code>afe</code> 字段仍然反映真实输入电平，判读表不受影响。这一点决定了 AGC 不会让观测失效。
+    </div>
+
+    <h4>4.3.2 削顶保护（方案 B 必选）</h4>
+    <pre><code><span class="cm">// recognizer.cpp, feed(): 连续 kClipFrames 帧峰值超过 kClipPeakDb 时降一档</span>
+<span class="kw">if</span> (!kAgcEnable) {
+    <span class="kw">if</span> (runtimeGain != 1.0f) afe_adjust_gain(pcm, samples, runtimeGain);
+    <span class="kw">const</span> <span class="kw">bool</span> clipped = meter::micPeakDb10.load() &gt; static_cast&lt;int32_t&gt;(kClipPeakDb * 10);
+    <span class="kw">if</span> (clipped &amp;&amp; ++clipFrames &gt;= kClipFrames) {
+        runtimeGain = std::max(1.0f, runtimeGain * 0.7f);
+        Serial.printf(<span class="st">"VOICE gain down gain=%.1f\n"</span>, runtimeGain);
+        clipFrames = 0;
+    } <span class="kw">else</span> <span class="kw">if</span> (!clipped) {
+        clipFrames = 0;
+    }
+}</code></pre>
+
+    <h4>4.3.3 调参方法（不要凭感觉）</h4>
+    <ol>
+      <li>安静环境，1 m 正常音量说「魂大人」10 次，记 10 行 <code>meter</code> 的 <code>in</code> 均值。</li>
+      <li>目标区间 <strong>−30 ~ −18 dBFS</strong>。低于 −40 就是增益不足。</li>
+      <li>用 <code>G</code> 键逐档试 2/4/6/8，取「<code>peak</code> 不超过 −6 dBFS 且 <code>in</code> 落在目标区间」的最小档。</li>
+      <li>固化为 <code>kLinearGain</code> 或退回 AGC 方案。</li>
+    </ol>
+
+    <h3 id="s44">4.4 <span class="phase p3">P3</span> 前端降噪</h3>
+
+    <table class="compact">
+      <tr><th style="width:170px">配置项</th><th style="width:150px">值</th><th>说明</th></tr>
+      <tr><td><code>ns_init</code></td><td><code>true</code></td><td>没有 NSNet 模型时自动回落 WebRTC NS，<strong>不需要改模型分区</strong></td></tr>
+      <tr><td><code>ns_model_name</code></td><td><code>nullptr</code></td><td>保持空，走 WebRTC 分支</td></tr>
+      <tr><td><code>afe_ns_mode</code></td><td><code>AFE_NS_MODE_WEBRTC</code></td><td>与上一行一致，勿混用</td></tr>
+      <tr><td><code>afe_mode</code></td><td><code>AFE_MODE_LOW_COST</code></td><td><strong>单麦保持 LOW_COST</strong>；HIGH_PERF 面向多麦，单麦开启收益小且更费 CPU</td></tr>
+      <tr><td><code>vad_init</code></td><td><code>true</code></td><td>软窗口与统计需要</td></tr>
+      <tr><td><code>vad_mode</code></td><td><code>VAD_MODE_1</code></td><td>Aggressive；电视人声多，需偏保守。误判多则升到 2</td></tr>
+      <tr><td><code>vad_min_speech_ms</code></td><td><code>128</code></td><td>默认值，「魂大人」约 0.9 s，足够</td></tr>
+      <tr><td><code>vad_min_noise_ms</code></td><td><code>1000</code></td><td>避免字间停顿被切成噪声</td></tr>
+      <tr><td><code>aec_init</code></td><td><code>false</code></td><td>无参考通道。<strong>并入作品 1–3 播提示音时必须改 true 并接参考</strong></td></tr>
+      <tr><td><code>se_init</code></td><td><code>false</code></td><td>单麦无空间信息，保持关闭</td></tr>
+    </table>
+
+    <div class="warn">
+      <strong>不要用 VAD 做硬门控。</strong>「有语音才送识别」看似省 CPU 又能压误唤醒，但 VAD 需要 <code>min_speech_ms</code>（128 ms）才置位，等于给每个首字加 128 ms 延迟，且「魂」的起始辅音容易被判为噪声。<strong>正确用法</strong>：VAD 只用于软窗口延长与统计，识别路径始终不间断。
+    </div>
+
+    <h4>4.4.1 A/B 验证流程（<code>N</code> 键）</h4>
+    <ol>
+      <li>电视播放固定节目，音量固定，人在 1.5 m 处。</li>
+      <li><code>N</code> 关闭 NS，说 10 次，记录 <code>wake</code> 行数与 <code>p</code> 均值。</li>
+      <li><code>N</code> 开启 NS，重复 10 次。</li>
+      <li>比较：命中数、<code>p</code> 均值、<code>m</code> 均值。<strong>若 <code>p</code> 均值提升 &lt; 0.05，说明瓶颈不在 NS，回到 P2 查电平。</strong></li>
+    </ol>
+
+    <h3 id="s45">4.5 <span class="phase p4">P4</span> 词表</h3>
+
+    <h4>4.5.1 ID 重排（必须，因为删除词条会移位）</h4>
+    <table class="compact">
+      <tr><th style="width:60px">新 ID</th><th style="width:220px">拼音</th><th>含义</th><th style="width:100px">变化</th></tr>
+      <tr><td>1</td><td><code>kan wen du</code></td><td>温度</td><td>不变</td></tr>
+      <tr><td>2</td><td><code>hun da ren</code></td><td>唤醒</td><td>不变</td></tr>
+      <tr><td>3</td><td><code>kan shi jian</code></td><td>时间</td><td>原 4 上移</td></tr>
+      <tr><td>4</td><td><code>fang yan hua</code></td><td>烟花</td><td>原 5 上移</td></tr>
+      <tr><td class="bad">—</td><td class="bad"><code>hun da ren hun da ren</code></td><td class="bad">双声唤醒</td><td class="bad">删除</td></tr>
+    </table>
+    <p>删除理由：与单声唤醒共享前缀，贪心搜索会在第一个 <code>ren</code> 处提前命中，导致双声永远走不到完整匹配，同时压扁单声的 margin。若产品必须保留双声语义，改为<strong>口语层</strong>处理（连续两次 <code>Wake</code> 且间隔 &lt; 1.5 s 视为「确认」），不进词表。</p>
+
+    <h4>4.5.2 命令词前缀冲突</h4>
+    <p><code>kan wen du</code> 与 <code>kan shi jian</code> 共享 <code>kan</code>。P4 阶段改为语义更明确的四字短语，二者完全无公共前缀：</p>
+    <table class="compact">
+      <tr><th style="width:130px">旧</th><th style="width:180px">新</th><th>收益</th></tr>
+      <tr><td><code>kan wen du</code></td><td><code>wen du duo shao</code></td><td rowspan="2">消除公共前缀，margin 预期提升 0.1 以上</td></tr>
+      <tr><td><code>kan shi jian</code></td><td><code>xian zai ji dian</code></td></tr>
+    </table>
+    <p class="small">改词必须重新录测试样本，因此放在 P1–P3 之后做，避免与前端改动混淆归因。</p>
+
+    <h4>4.5.3 三词对照实验（诊断用，<code>kDebugTrio</code>）</h4>
+
+    <p>要回答「它到底听成魂大人、魂大哥还是魂小哥」，仅靠单条词表的日志不够——解码受命令词图约束，图里只有 <code>hun da ren</code> 时，解码器会被往这条路上拽，<code>raw</code> 可能永远不出现 <code>hun da ge</code>。必须把三个变体同时注册，才能量出真实的区分能力。</p>
+
+    <p>把 <code>voice_params.h</code> 的 <code>kDebugTrio</code> 置为 <code>true</code> 重新编译。此时词表只剩三条，全部按唤醒处理，不再注册动作口令：</p>
+
+    <table class="compact">
+      <tr><th style="width:80px">id</th><th style="width:200px">拼音</th><th>对应说法</th></tr>
+      <tr><td>1</td><td><code>hun da ren</code></td><td>魂大人</td></tr>
+      <tr><td>2</td><td><code>hun da ge</code></td><td>魂大哥</td></tr>
+      <tr><td>3</td><td><code>hun xiao ge</code></td><td>魂小哥</td></tr>
+    </table>
+
+    <p>每次命中都会输出两行，<code>id</code> 就是它认成的那一条：</p>
+<pre><code>VOICE heard raw="hun da ge" str="hun da ge" n=1 p=0.912
+VOICE wake id=2 repeat=0 p=0.912 p2=0.041 m=0.871 n=1 str=hun da ge</code></pre>
+
+    <h4 style="margin-top:14px">步骤</h4>
+    <ol>
+      <li>每句各说 10 次，共 30 次，每次间隔 3 s 以上，保持同一距离与音量。</li>
+      <li>统计 30 次里 <code>id=1/2/3</code> 的分布，填成 3×3 混淆矩阵。</li>
+      <li>同时记录 <code>p</code> 与 <code>m</code> 的均值，判断门限该设在哪。</li>
+    </ol>
+
+    <table class="compact">
+      <tr><th style="width:120px">矩阵（行=说的，列=认成）</th><th style="width:90px">id=1 大人</th><th style="width:90px">id=2 大哥</th><th style="width:90px">id=3 小哥</th><th>判读</th></tr>
+      <tr><td>说 魂大人 ×10</td><td></td><td></td><td></td><td>对角线应 ≥ 9</td></tr>
+      <tr><td>说 魂大哥 ×10</td><td></td><td></td><td></td><td>若多数落到 id=1，说明会误唤醒</td></tr>
+      <tr><td>说 魂小哥 ×10</td><td></td><td></td><td></td><td>若多数落到 id=1，说明区分力不足</td></tr>
+    </table>
+
+    <h3>怎么读结果</h3>
+    <table class="compact">
+      <tr><th style="width:280px">观察</th><th>结论</th></tr>
+      <tr><td>对角线占优，且 <code>raw</code> 与 <code>str</code> 一致</td><td>模型能区分三个变体，之前的漏唤醒与近音词无关，回去查电平与噪声（P2/P3）</td></tr>
+      <tr><td><code>raw</code> 显示 <code>hun da ge</code>，<code>str</code> 却是 <code>hun da ren</code></td><td>声学上听对了，是词图强行匹配。此时该句仍会唤醒设备——属于<strong>误唤醒</strong>，不是漏唤醒</td></tr>
+      <tr><td>说大哥时 <code>id</code> 多数是 1 且 <code>p</code> &gt; 0.8</td><td>两者声学距离太近。<code>hun da ren</code> 作为唤醒词本身就偏弱，考虑加长（如 <code>hun da ren ni hao</code>）或换更独特的词</td></tr>
+      <tr><td>说大人时 <code>id=2</code> 或 <code>n=0</code> 居多</td><td>你实际发音被听成「大哥」，是发音与拼音标注不符，换拼音标注或换词</td></tr>
+      <tr><td>三句都大量 <code>n=0</code></td><td>不是词表问题，是前端（电平/噪声），先回 P2</td></tr>
+    </table>
+
+    <div class="warn">
+      实验结束后必须把 <code>kDebugTrio</code> 改回 <code>false</code>，否则设备会把「魂大哥」「魂小哥」也当成唤醒词，且没有动作口令可用。
+    </div>
+
+    <h3 id="s46">4.6 <span class="phase p4">P5</span> 时序与断帧恢复</h3>
+
+    <h4>4.6.1 DMA 余量（D9）</h4>
+    <p>现状 <code>I2S_CHANNEL_DEFAULT_CONFIG</code> = 6 描述符 × 240 帧 = 90 ms 缓冲。改为 <strong>8 × 192 = 96 ms</strong>：延迟基本不变，抗单次调度抖动的余量增加 33%，内存仅 +0.8 KB。</p>
+<pre><code>i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
+chan.dma_desc_num  = 8;
+chan.dma_frame_num = 192;</code></pre>
+
+    <h4>4.6.2 读超时（D8）</h4>
+    <p><code>kReadTimeoutMs</code> 由 250 降到 <strong>100</strong>。250 ms 单次阻塞足以拖垮两帧识别；100 ms 仍远大于正常读取耗时（2–4 ms），不影响稳定性。</p>
+
+    <h4>4.6.3 断帧恢复策略（D5，本次改动最关键的一条）</h4>
+    <table class="compact">
+      <tr><th style="width:150px">中断时长</th><th>动作</th><th>理由</th></tr>
+      <tr><td>&lt; 100 ms</td><td>只 <code>afe-&gt;reset_buffer()</code>，<strong>不清 decoder</strong></td><td>仿真表明短断点不应打断词内连续性；清空等于把用户正在说的词腰斩</td></tr>
+      <tr><td>100 ms – 1 s</td><td><code>reset_buffer()</code> + <code>mn-&gt;clean()</code></td><td>跨度已超过正常字间停顿，保留状态反而产生错位特征</td></tr>
+      <tr><td>&gt; 1 s</td><td>清空 + 打 <code>action=fault</code> 日志</td><td>链路已自动恢复，<strong>不</strong>切错误页；错误页只留给初始化失败和任务退出</td></tr>
+    </table>
+    <p>实现上用一个 <code>gapStartUs</code> 记录首次断帧时刻，恢复时按差值分支，并打 <code>VOICE gap ms=NN action=keep|clean|fault</code>。</p>
+
+    <h4>4.6.4 核绑定（D10）</h4>
+    <p>见 3.1。<code>feed</code> 保持 core 0 / 优先级 6，<code>detect</code> 迁至 core 0 / 优先级 4，UI 独占 core 1。这样 DHT11 的关中断时序与 SPI 长写都无法影响识别。</p>
+
+    <h3 id="s47">4.7 <span class="phase p4">P6</span> 远期（不在本次实施范围）</h3>
+    <table class="compact">
+      <tr><th style="width:120px">方向</th><th>收益</th><th style="width:220px">前置条件</th><th style="width:90px">成本</th></tr>
+      <tr><td>WakeNet 一级唤醒</td><td>远场与噪声下唤醒率显著提升，误唤醒可控</td><td>需固定唤醒词模型；「魂大人」非自带词，需乐鑫定制训练或换词</td><td>高</td></tr>
+      <tr><td>双麦波束成形</td><td>同向噪声抑制通常有 6–10 dB 收益，是电视场景的根本解</td><td>加第二颗 INMP441，输入格式改 <code>MM</code>，<code>se_init=true</code></td><td>中</td></tr>
+      <tr><td>模型换代（mn8/mn9）</td><td>识别率小幅提升</td><td>需重新打包模型分区并核对 SHA-256</td><td>中</td></tr>
+    </table>
+    <p class="small">建议在 P1–P3 实测数据齐备后再评估，否则无法判断收益来自模型还是前端。</p>
+
+    <h2 class="sec" id="s5">5. 接口与代码骨架</h2>
+
+    <h3>5.1 <code>voice_params.h</code>（新增，全文）</h3>
+    <p>所有可调量集中于此，其他文件不得出现裸数字。含 <code>esp_vad.h</code> 以使用 <code>vad_mode_t</code>。</p>
+
+<pre><code><span class="cm">#pragma once</span>
+<span class="cm">#include &lt;stdint.h&gt;</span>
+<span class="cm">#include &lt;esp_vad.h&gt;</span>
+
+<span class="cm">// Additive implementation stage. Lower this single value to revert a stage.</span>
+<span class="cm">// 1 = P0 observation, 2 = +P1 decision, 3 = +P2 level, 4 = +P3 front-end / P4 words,</span>
+<span class="cm">// 5 = +P5 timing. Stage 0 restores the pre-change behaviour.</span>
+<span class="cm">#ifndef VOICE_STAGE</span>
+<span class="cm">#define VOICE_STAGE 1</span>
+<span class="cm">#endif</span>
+
+<span class="cm">// ---- capture and framing ----</span>
+<span class="kw">constexpr</span> <span class="kw">int</span>      kSampleRate     = 16000;
+<span class="kw">constexpr</span> <span class="kw">int</span>      kReadChunk      = 128;
+<span class="kw">constexpr</span> uint32_t kReadTimeoutMs  = (VOICE_STAGE &gt;= 5) ? 100 : 250;
+<span class="kw">constexpr</span> uint32_t kDmaDescNum     = (VOICE_STAGE &gt;= 5) ? 8 : 6;
+<span class="kw">constexpr</span> uint32_t kDmaFrameNum    = (VOICE_STAGE &gt;= 5) ? 192 : 240;
+
+<span class="cm">// ---- task placement ----</span>
+<span class="kw">constexpr</span> <span class="kw">int</span>      kFeedCore       = 0;
+<span class="kw">constexpr</span> <span class="kw">int</span>      kFeedPriority   = 6;
+<span class="kw">constexpr</span> <span class="kw">int</span>      kDetectCore     = (VOICE_STAGE &gt;= 5) ? 0 : 1;
+<span class="kw">constexpr</span> <span class="kw">int</span>      kDetectPriority = (VOICE_STAGE &gt;= 5) ? 4 : 5;
+<span class="kw">constexpr</span> <span class="kw">int</span>      kAfeCore        = 0;
+<span class="kw">constexpr</span> <span class="kw">int</span>      kAfePriority    = 5;
+
+<span class="cm">// ---- P0 observation ----</span>
+<span class="kw">constexpr</span> uint32_t kMeterPeriodMs  = 500;
+<span class="kw">constexpr</span> <span class="kw">bool</span>     kLogPipeline    = <span class="kw">true</span>;
+<span class="kw">constexpr</span> <span class="kw">bool</span>     kLogAllWords    = <span class="kw">true</span>;
+<span class="kw">constexpr</span> uint32_t kUsbTxBytes     = 4096;
+
+<span class="cm">// ---- P1 decision ----</span>
+<span class="kw">constexpr</span> <span class="kw">float</span>    kAcceptHigh     = 0.60f;
+<span class="kw">constexpr</span> <span class="kw">float</span>    kAcceptLow      = 0.35f;
+<span class="kw">constexpr</span> <span class="kw">float</span>    kAcceptMargin   = 0.12f;
+<span class="kw">constexpr</span> uint32_t kDebounceMs     = (VOICE_STAGE &gt;= 2) ? 500 : 0;
+<span class="kw">constexpr</span> int64_t  kArmWindowUs    = (VOICE_STAGE &gt;= 2) ? 8000000 : 5000000;
+<span class="kw">constexpr</span> int64_t  kSoftExtendUs   = 2000000;
+<span class="kw">constexpr</span> int64_t  kSoftZoneUs     = 2000000;
+<span class="kw">constexpr</span> <span class="kw">int</span>      kSoftExtendMax  = (VOICE_STAGE &gt;= 2) ? 2 : 0;
+
+<span class="cm">// ---- P2 level ----</span>
+<span class="kw">constexpr</span> <span class="kw">bool</span>     kAgcEnable      = (VOICE_STAGE &gt;= 3);
+<span class="kw">constexpr</span> <span class="kw">int</span>      kAgcTargetDbfs  = 3;
+<span class="kw">constexpr</span> <span class="kw">int</span>      kAgcCompressDb  = 15;
+<span class="kw">constexpr</span> <span class="kw">float</span>    kLinearGain     = 4.0f;
+<span class="kw">constexpr</span> <span class="kw">float</span>    kClipPeakDb     = -3.0f;
+<span class="kw">constexpr</span> <span class="kw">int</span>      kClipFrames     = 10;
+
+<span class="cm">// ---- diagnosis: three-phrase confusion test (4.5.3). Keep false in production. ----</span>
+<span class="kw">constexpr</span> <span class="kw">bool</span>     kDebugTrio      = <span class="kw">false</span>;
+
+<span class="cm">// ---- P3 front-end ----</span>
+<span class="kw">constexpr</span> <span class="kw">bool</span>     kNsEnable       = (VOICE_STAGE &gt;= 4);
+<span class="kw">constexpr</span> vad_mode_t kVadMode      = VAD_MODE_1;
+<span class="kw">constexpr</span> <span class="kw">int</span>      kVadMinSpeechMs = 128;
+<span class="kw">constexpr</span> <span class="kw">int</span>      kVadMinNoiseMs  = 1000;
+
+<span class="cm">// ---- P5 gap recovery ----</span>
+<span class="kw">constexpr</span> int64_t  kGapKeepUs      = 100000;
+<span class="kw">constexpr</span> int64_t  kGapCleanUs     = 1000000;</code></pre>
+
+    <p class="small">上表即 <code>voice_params.h</code> 的实际内容。带 <code>VOICE_STAGE</code> 三元的那几行是分级开关的落地形式：默认 STAGE=1 时取右侧回退值（5 s 窗口、6×240 DMA、detect 在 core 1），第 7 节参数表则按目标态 STAGE=5 给出左侧取值。</p>
+
+    <h3>5.2 <code>voice_meter.h/.cpp</code>（新增）</h3>
+    <p>与 esp-sr 类型解耦：<code>line()</code> 只接收数值，不接收 <code>afe_fetch_result_t*</code>，这样 meter 模块不依赖 esp-sr 头文件。</p>
+
+<pre><code><span class="cm">// voice_meter.h</span>
+<span class="cm">#pragma once</span>
+<span class="cm">#include &lt;atomic&gt;</span>
+<span class="cm">#include &lt;stdint.h&gt;</span>
+
+<span class="kw">namespace</span> meter {
+<span class="kw">extern</span> std::atomic&lt;uint32_t&gt; i2sFaults;
+<span class="kw">extern</span> std::atomic&lt;uint32_t&gt; i2sRestarts;
+<span class="kw">extern</span> std::atomic&lt;uint32_t&gt; afeDrops;
+<span class="kw">extern</span> std::atomic&lt;uint32_t&gt; outputGaps;
+<span class="kw">extern</span> std::atomic&lt;int32_t&gt;  micRmsDb10;
+<span class="kw">extern</span> std::atomic&lt;int32_t&gt;  micPeakDb10;
+
+<span class="kw">void</span> measure(<span class="kw">const</span> int16_t *pcm, <span class="kw">int</span> samples);
+<span class="kw">void</span> line(uint32_t fps, <span class="kw">float</span> afeDb, <span class="kw">int</span> vad, <span class="kw">float</span> ringPct, <span class="kw">float</span> gain);
+<span class="kw">void</span> reset();
+}</code></pre>
+
+    <p><code>line()</code> 的输出格式在 8 节固定，实现必须逐字段对齐，否则统计脚本失效。</p>
+
+    <h3>5.3 函数清单（<code>recognizer.cpp</code> 与 <code>voice_decision.h</code>）</h3>
+    <table class="compact">
+      <tr><th style="width:200px">函数</th><th style="width:80px">可见性</th><th>职责</th></tr>
+      <tr><td><code>publish(e)</code></td><td>static</td><td>投递 <code>VoiceEvent</code> 到队列（阻塞式，队列深度 8）</td></tr>
+      <tr><td><code>judge(p1, p2)</code></td><td>inline</td><td>两级接受条件，返回 <code>Verdict</code>；STAGE &lt; 2 时恒为 <code>Accept</code></td></tr>
+      <tr><td><code>verdictReason(v)</code></td><td>inline</td><td>把拒绝枚举映射为日志里的 <code>prob</code> / <code>margin</code></td></tr>
+      <tr><td><code>initMic()</code></td><td>static</td><td>I²S 通道创建（写入 <code>kDmaDescNum</code> / <code>kDmaFrameNum</code>）、使能</td></tr>
+      <tr><td><code>feed(void*)</code></td><td>task</td><td>采集、<code>meter::measure</code>、软件增益与削顶保护、<code>afe-&gt;feed</code></td></tr>
+      <tr><td><code>readMeter(frame)</code></td><td>static</td><td>缓存 <code>data_volume</code> / <code>vad_state</code> / <code>ringbuff_free_pct</code> 供控制台随时打印</td></tr>
+      <tr><td><code>detect(void*)</code></td><td>task</td><td><code>fetch</code>、<code>tickWindow</code>、<code>heard</code> 与判定日志、发事件</td></tr>
+      <tr><td><code>tickWindow(w, now, speech)</code></td><td>inline</td><td>硬窗口到期判定 + 软窗口延长，返回是否刚超时</td></tr>
+      <tr><td><code>voiceInstallCommands(mn, decoder)</code></td><td>public</td><td>见 <code>voice_vocabulary.cpp</code>：首选 4 条，失败回退旧 5 条；<code>kDebugTrio</code> 时注册 3 条近音词</td></tr>
+            <tr><td><code>fail(stage)</code></td><td>static</td><td>打印 <code>VOICE init failed</code> 并返回 false</td></tr>
+      <tr><td><code>startRecognizer()</code></td><td>public</td><td>串联初始化、打印 <code>pipe</code> 与 <code>model</code> 行、创建两任务</td></tr>
+    </table>
+
+    <h4>5.3.1 控制台接口（声明在 <code>recognizer.h</code>）</h4>
+    <p>串口键的解析留在 sketch 里（避免 recognizer 依赖串口协议），AFE 的操作留在 recognizer 里（避免 sketch 接触 esp-sr）。</p>
+    <table class="compact">
+      <tr><th style="width:170px">函数</th><th>行为</th></tr>
+      <tr><td><code>voiceDumpMeter()</code></td><td>立即输出一行 <code>meter</code>（<code>fps=0</code>，不参与统计）</td></tr>
+      <tr><td><code>voicePrintPipeline()</code></td><td>输出 <code>VOICE pipe begin</code>、库的算子链、<code>VOICE pipe end</code></td></tr>
+      <tr><td><code>voiceToggleNs()</code></td><td>STAGE ≥ 4 时切换 <code>enable_ns</code>/<code>disable_ns</code>；否则输出 <code>VOICE ns=off stage</code></td></tr>
+      <tr><td><code>voiceCycleGain()</code></td><td>AGC 开启时输出 <code>VOICE gain locked by AGC</code>；否则在 1/2/4/6/8 间循环</td></tr>
+      <tr><td><code>voiceResetCounters()</code></td><td>清零 <code>i2sFaults</code>/<code>i2sRestarts</code>/<code>afeDrops</code>/<code>outputGaps</code></td></tr>
+    </table>
+
+    <h3>5.4 判定与窗口（<code>voice_decision.h</code>，实际实现）</h3>
+<pre><code><span class="cm">// Wake window: one hard deadline, optionally extended while the user is speaking.</span>
+<span class="kw">struct</span> Window {
+    int64_t armedAt      = 0;
+    int64_t lastSpeechAt = 0;
+    <span class="kw">int</span>     extends      = 0;
+
+    <span class="kw">bool</span> armed() <span class="kw">const</span> { <span class="kw">return</span> armedAt != 0; }
+    int64_t limitUs() <span class="kw">const</span> { <span class="kw">return</span> kArmWindowUs + static_cast&lt;int64_t&gt;(extends) * kSoftExtendUs; }
+    <span class="kw">void</span> arm(int64_t now) { armedAt = now; extends = 0; lastSpeechAt = 0; }
+    <span class="kw">void</span> disarm() { armedAt = 0; extends = 0; }
+};
+
+<span class="cm">// Returns true when the window just expired.</span>
+<span class="kw">bool</span> tickWindow(Window &amp;w, int64_t now, <span class="kw">bool</span> speech) {
+    <span class="kw">if</span> (!w.armed()) <span class="kw">return</span> <span class="kw">false</span>;
+    <span class="kw">if</span> (speech) w.lastSpeechAt = now;
+    <span class="kw">const</span> int64_t limit = w.limitUs();
+    <span class="kw">if</span> (now - w.armedAt &lt; limit) {
+        <span class="cm">// Grant an extension only inside the trailing soft zone.</span>
+        <span class="kw">if</span> (w.extends &lt; kSoftExtendMax &amp;&amp; now - w.armedAt &gt;= limit - kSoftZoneUs &amp;&amp;
+            w.lastSpeechAt &amp;&amp; now - w.lastSpeechAt &lt; kSpeechHoldUs) {
+            ++w.extends;
+            Serial.printf(<span class="st">"VOICE extend ext=%d limit_ms=%lld\n"</span>, w.extends, w.limitUs() / 1000);
+        }
+        <span class="kw">return</span> <span class="kw">false</span>;
+    }
+    Serial.printf(<span class="st">"VOICE timeout armed_ms=%lld ext=%d\n"</span>, (now - w.armedAt) / 1000, w.extends);
+    w.disarm();
+    <span class="kw">return</span> <span class="kw">true</span>;
+}</code></pre>
+    <p class="small">调用点在 <code>detect()</code> 每帧开头：<code>if (tickWindow(window, start, lastVad == VAD_SPEECH)) publish(VoiceEvent::Timeout);</code>。<code>kSpeechHoldUs</code> 是「距上次语音多久内仍算在说话」的窗口，默认 500 ms。</p>
+
+    <h3>5.5 实现约束（实施智能体必须遵守）</h3>
+    <ul>
+      <li><strong>不得</strong>改动 I²S 引脚、屏幕引脚、模型分区地址、<code>partitions.csv</code>。</li>
+      <li><strong>不得</strong>在 <code>VOICE_STAGE &lt; 1</code> 时引入任何新行为；<code>STAGE=0</code> 必须与原固件二进制等价（除函数拆分）。</li>
+      <li><strong>不得</strong>新增 <code>VoiceEvent</code> 枚举值；UI 侧的倒计时由 <code>Wake</code> 事件时刻自行推导。</li>
+      <li><strong>不得</strong>在 <code>detect</code> 任务里调用 SPI/绘屏；UI 相关一律走队列。</li>
+      <li>注释用英文，与现有 <code>recognizer.cpp</code> 一致；日志字符串用本文件第 8 节的固定格式。</li>
+      <li>每个文件 ≤ 400 行，提交前跑 <code>bash scripts/check-size.sh</code>。</li>
+      <li>所有新增 <code>constexpr</code> 进 <code>voice_params.h</code>，函数体内不得出现裸数字（<code>0/1</code> 与下标除外）。</li>
+    </ul>
+
+    <h2 class="sec" id="s6">6. 状态机与窗口</h2>
+
+    <h3>6.1 状态表</h3>
+    <table class="compact">
+      <tr><th style="width:110px">状态</th><th>进入条件</th><th>行为</th><th>退出条件</th></tr>
+      <tr><td><code>Idle</code></td><td>上电完成 / 窗口结束 / 动作播完</td><td>显示轮椅图标；识别全部 4 条词</td><td>命中 <code>hun da ren</code> 且 <code>judge()</code> 通过 → <code>Armed</code></td></tr>
+      <tr><td><code>Armed</code></td><td><code>Idle</code> 命中唤醒词</td><td>显示 Listening + 倒计时环；开启软窗口判定</td><td>见 6.2 四条</td></tr>
+      <tr><td><code>Executing</code></td><td><code>Armed</code> 命中动作口令且通过门限</td><td>播放动作 3.5 s，<strong>识别不停</strong></td><td>动作结束 → <code>Idle</code>；期间命中唤醒词 → <code>Armed</code></td></tr>
+      <tr><td><code>Fault</code></td><td>初始化失败或不可恢复的采音任务退出</td><td>显示对应错误页。可恢复的断帧按 4.6.3 记录并继续识别</td><td>需复位</td></tr>
+    </table>
+
+    <h3>6.2 窗口时序</h3>
+    <p>硬窗口 8 s，软窗口按「窗口末段仍有语音」的条件最多延长 2 次，上限 12 s。设计依据：实测 wake→口令耗时 2.5–4.1 s，5 s 窗口只剩 0.9 s 余量。</p>
+
+    <svg viewBox="0 0 880 168" width="100%" role="img" xmlns="http://www.w3.org/2000/svg" style="display:block;margin:8px 0 18px">
+      <title>唤醒窗口时序</title>
+      <desc>硬窗口 8 秒覆盖 0 到 8 秒区间，软窗口在最后两秒内检测到语音时每次延长 2 秒，最多两次，上限 12 秒。</desc>
+      <rect x="40" y="40" width="800" height="70" rx="10" fill="#101a2c" stroke="#28334a" stroke-width="0.5"/>
+      <rect x="60" y="56" width="520" height="26" rx="4" fill="#123043" stroke="#40d8ff" stroke-width="0.8"/>
+      <text x="320" y="69" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#cfe4f5">硬窗口 8 s（可判定口令）</text>
+      <rect x="580" y="56" width="130" height="26" rx="4" fill="#2a2416" stroke="#ffd166" stroke-width="0.8" stroke-dasharray="4 3"/>
+      <text x="645" y="69" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#ffd166">+2 s</text>
+      <line x1="710" y1="52" x2="710" y2="86" stroke="#ff60c0" stroke-width="0.8" stroke-dasharray="3 3"/>
+      <text x="710" y="47" text-anchor="middle" font-size="11" fill="#ff60c0">上限 12 s</text>
+      <circle cx="281" cy="69" r="4" fill="#46d6b0"/>
+      <text x="281" y="38" text-anchor="middle" font-size="11" fill="#9fe8c8">典型口令判定 3.4 s</text>
+      <text x="60" y="96" text-anchor="middle" font-size="11" fill="#8a97ad">0</text>
+      <text x="190" y="96" text-anchor="middle" font-size="11" fill="#8a97ad">2 s</text>
+      <text x="320" y="96" text-anchor="middle" font-size="11" fill="#8a97ad">4 s</text>
+      <text x="450" y="96" text-anchor="middle" font-size="11" fill="#8a97ad">6 s</text>
+      <text x="580" y="96" text-anchor="middle" font-size="11" fill="#8a97ad">8 s</text>
+      <text x="710" y="96" text-anchor="middle" font-size="11" fill="#8a97ad">10 s</text>
+      <text x="60" y="130" font-size="12" fill="#a9b7cc">延长条件：最后 2 s 内 vad_state = SPEECH 且距上次语音 &lt; 500 ms，每次 +2 s，最多 2 次</text>
+      <text x="60" y="150" font-size="12" fill="#8a97ad">超时后发 VoiceEvent::Timeout，UI 收起倒计时环，立即回到可重喊状态（无需等待）</text>
+    </svg>
+
+    <h3>6.3 Armed 的四条出口</h3>
+    <table class="compact">
+      <tr><th style="width:200px">出口</th><th>条件</th><th style="width:150px">动作</th></tr>
+      <tr><td>转 <code>Executing</code></td><td>命中动作口令 且 <code>judge()=Accept</code> 且未在去抖窗口内</td><td>发对应事件，窗口关闭</td></tr>
+      <tr><td>窗口重置</td><td>再次命中唤醒词（<code>repeat=1</code>）</td><td><code>armedAt=now</code>，<code>extends=0</code>，发 <code>Wake</code>（UI 环重置）</td></tr>
+      <tr><td>延长</td><td>见 6.2</td><td><code>extends++</code>，发日志</td></tr>
+      <tr><td>超时</td><td><code>now-armedAt ≥ limitUs()</code></td><td>发 <code>Timeout</code>，回 <code>Idle</code></td></tr>
+    </table>
+
+    <h2 class="sec" id="s7">7. 参数表（唯一事实来源）</h2>
+    <p>实施时所有数值必须来自此表；现场调参只改 <code>voice_params.h</code>，不改逻辑。本表按<strong>目标态 STAGE=5</strong> 给出取值，STAGE 较小时由 <code>voice_params.h</code> 中对应的三元表达式回退到旧值。</p>
+
+    <table class="compact">
+      <tr><th style="width:160px">常量</th><th style="width:80px">初值</th><th style="width:95px">范围</th><th style="width:55px">单位</th><th>作用 / 调法</th></tr>
+      <tr><td><code>kSampleRate</code></td><td>16000</td><td>固定</td><td>Hz</td><td>与 INMP441 的 I²S 时钟一致，勿改</td></tr>
+      <tr><td><code>kReadChunk</code></td><td>128</td><td>64–256</td><td>帧</td><td>单次 <code>i2s_channel_read</code> 的帧数，决定栈上 <code>stereo[]</code> 大小</td></tr>
+      <tr><td><code>kReadTimeoutMs</code></td><td>100</td><td>50–200</td><td>ms</td><td>单次 I²S 读上限；越大越容易长时间饥饿。STAGE &lt; 5 取 250</td></tr>
+      <tr><td><code>kDmaDescNum</code></td><td>8</td><td>6–8</td><td>个</td><td>DMA 描述符数；STAGE &lt; 5 取 6</td></tr>
+      <tr><td><code>kDmaFrameNum</code></td><td>192</td><td>128–256</td><td>帧</td><td>与上一个共同决定 96 ms 缓冲；STAGE &lt; 5 取 240</td></tr>
+      <tr><td><code>kFeedCore</code></td><td>0</td><td>0</td><td>核</td><td>采集任务所在核</td></tr>
+      <tr><td><code>kFeedPriority</code></td><td>6</td><td>5–7</td><td>—</td><td>必须高于 detect，否则采集会被识别饿死</td></tr>
+      <tr><td><code>kDetectCore</code></td><td>0</td><td>0–1</td><td>核</td><td>STAGE &lt; 5 取 1（与 UI 同核）</td></tr>
+      <tr><td><code>kDetectPriority</code></td><td>4</td><td>3–5</td><td>—</td><td>STAGE &lt; 5 取 5</td></tr>
+      <tr><td><code>kAfeCore</code></td><td>0</td><td>0–1</td><td>核</td><td>AFE 内部算法的首选核</td></tr>
+      <tr><td><code>kAfePriority</code></td><td>5</td><td>4–6</td><td>—</td><td>AFE 内部任务优先级</td></tr>
+      <tr><td><code>kMeterPeriodMs</code></td><td>500</td><td>0/250–1000</td><td>ms</td><td>0 = 关闭；低于 250 时日志本身会抢占时间</td></tr>
+      <tr><td><code>kLogPipeline</code></td><td>true</td><td>true/false</td><td>—</td><td>开机是否打印一次算子链</td></tr>
+      <tr><td><code>kLogAllWords</code></td><td>true</td><td>true/false</td><td>—</td><td>是否输出 <code>heard</code> 行（4.1.4）</td></tr>
+      <tr><td><code>kUsbTxBytes</code></td><td>4096</td><td>4096</td><td>B</td><td>USB CDC 日志缓冲。主机停止读取时，实时音频任务使用非阻塞写入。</td></tr>
+      <tr><td><code>kAcceptHigh</code></td><td>0.60</td><td>0.5–0.75</td><td>—</td><td>单次接受门槛；误唤醒多则上调</td></tr>
+      <tr><td><code>kAcceptLow</code></td><td>0.35</td><td>0.25–0.45</td><td>—</td><td>最低可考虑值；漏识多则下调</td></tr>
+      <tr><td><code>kAcceptMargin</code></td><td>0.12</td><td>0.06–0.20</td><td>—</td><td>top1−top2 差值门槛</td></tr>
+      <tr><td><code>kDebounceMs</code></td><td>500</td><td>300–800</td><td>ms</td><td>同命令重复命中抑制；STAGE &lt; 2 取 0</td></tr>
+      <tr><td><code>kArmWindowUs</code></td><td>8 000 000</td><td>6–10 s</td><td>µs</td><td>硬窗口；STAGE &lt; 2 取 5 000 000</td></tr>
+      <tr><td><code>kSoftExtendUs</code></td><td>2 000 000</td><td>1–3 s</td><td>µs</td><td>每次延长量</td></tr>
+      <tr><td><code>kSoftZoneUs</code></td><td>2 000 000</td><td>1–3 s</td><td>µs</td><td>只有落在窗口末段才允许延长</td></tr>
+      <tr><td><code>kSpeechHoldUs</code></td><td>500 000</td><td>300–800 ms</td><td>µs</td><td>距上次语音多久内仍算「正在说话」</td></tr>
+      <tr><td><code>kSoftExtendMax</code></td><td>2</td><td>0–4</td><td>次</td><td>0 = 关闭软窗口；STAGE &lt; 2 取 0</td></tr>
+      <tr><td><code>kAgcEnable</code></td><td>true</td><td>true/false</td><td>—</td><td>STAGE &lt; 3 取 false</td></tr>
+      <tr><td><code>kAgcTargetDbfs</code></td><td>3</td><td>1–6</td><td>−dBFS</td><td>越大输出越响；过大易削顶</td></tr>
+      <tr><td><code>kAgcCompressDb</code></td><td>15</td><td>9–20</td><td>dB</td><td>压缩增益，过大损失动态</td></tr>
+      <tr><td><code>kLinearGain</code></td><td>4.0</td><td>2.0–8.0</td><td>倍</td><td>AGC 关闭时 <code>runtimeGain</code> 的初值</td></tr>
+      <tr><td><code>kClipPeakDb</code></td><td>−3.0</td><td>−6 ~ −1</td><td>dBFS</td><td>削顶保护阈值</td></tr>
+      <tr><td><code>kClipFrames</code></td><td>10</td><td>5–20</td><td>帧</td><td>连续多少帧削顶才降增益（32 ms/帧 → 约 320 ms）</td></tr>
+      <tr><td><code>kNsEnable</code></td><td>true</td><td>true/false</td><td>—</td><td>STAGE &lt; 4 取 false</td></tr>
+      <tr><td><code>kDebugTrio</code></td><td>false</td><td>false/true</td><td>—</td><td>只注册三条近音唤醒词做混淆矩阵（4.5.3）；量产必须 false</td></tr>
+      <tr><td><code>kVadMode</code></td><td><code>VAD_MODE_1</code></td><td>0–4</td><td>—</td><td>越高越保守；用于软窗口与统计</td></tr>
+      <tr><td><code>kVadMinSpeechMs</code></td><td>128</td><td>64–256</td><td>ms</td><td>VAD 置位所需最短语音</td></tr>
+      <tr><td><code>kVadMinNoiseMs</code></td><td>1000</td><td>500–2000</td><td>ms</td><td>避免字间停顿被切成噪声</td></tr>
+      <tr><td><code>kGapKeepUs</code></td><td>100 000</td><td>50–200 ms</td><td>µs</td><td>短断帧不清 decoder 的上限</td></tr>
+      <tr><td><code>kGapCleanUs</code></td><td>1 000 000</td><td>0.5–2 s</td><td>µs</td><td>超过此长度才认为必须清 decoder</td></tr>
+    </table>
+
+    <h2 class="sec" id="s8">8. 日志规范</h2>
+
+    <p>所有行以 <code>VOICE </code> 开头、字段 <code>key=value</code>、空格分隔、无中文字符，便于 <code>grep</code> 与脚本解析。</p>
+
+    <h3>8.1 行型清单</h3>
+<pre><code><span class="cm"># 周期仪表（500 ms）</span>
+VOICE meter in=-42.3 peak=-26.0 afe=0.0 vad=1 fps=31 drop=0 gap=0 rb=1.00 gain=1.0
+
+<span class="cm"># 开机一次。库的 print_pipeline 在 2.4.6 构建中不输出内容，改为汇总自身配置位。</span>
+VOICE pipe aec=0 se=0 wn=0 ns=0 agc=0 vad=1 stage=1
+VOICE model name=mn7_cn rate=16000 chunk=512 feed=512 win_ms=8000 stage=1
+
+<span class="cm"># 词表注册自检（13.4）：子词串逐条打印，rejected 必须为 0</span>
+VOICE word subword=▁hun ▁da ▁ren
+VOICE words count=4 rejected=0
+
+<span class="cm"># 每一次解码结果，先于判定（4.1.4）。n=0 表示没匹配到任何词条。</span>
+VOICE heard raw="hun da ren" str="hun da ren" n=1 p=0.975
+
+<span class="cm"># 唤醒命中</span>
+VOICE wake id=2 repeat=0 p=0.975 p2=0.011 m=0.964 n=2 str=hun da ren
+
+<span class="cm"># 口令命中</span>
+VOICE cmd name=fireworks p=0.445 p2=0.132 m=0.313 wake_ms=4068 infer_us=21175
+
+<span class="cm"># 拒绝（门限有意义的关键）</span>
+VOICE reject name=clock p=0.281 p2=0.249 m=0.032 reason=margin
+
+<span class="cm"># 窗口与故障</span>
+VOICE extend ext=1 limit_ms=10000
+VOICE timeout armed_ms=8007 ext=1
+VOICE gap ms=140 action=clean
+
+<span class="cm"># 控制台回显（M/P/N/G/R 键，4.1.3）</span>
+VOICE ns state=on
+VOICE gain value=4.0
+VOICE counters reset
+
+<span class="cm"># 既有行型，本次未改动，保留给统计脚本</span>
+VOICE display temp=24.6 fresh=1
+VOICE display clock utc=1733400000
+VOICE resource stage=running internal_free=252104 internal_min=204460 psram_free=5072628 psram_min=4964840</code></pre>
+
+    <h3>8.2 字段定义</h3>
+    <table class="compact">
+      <tr><th style="width:90px">字段</th><th style="width:70px">单位</th><th>含义</th><th style="width:130px">正常范围</th></tr>
+      <tr><td><code>in</code></td><td>dBFS</td><td>送进 AFE 之前的 PCM RMS</td><td>说话时 −30 ~ −18</td></tr>
+      <tr><td><code>peak</code></td><td>dBFS</td><td>同一帧峰值</td><td>&lt; −6，永不为 0</td></tr>
+      <tr><td><code>afe</code></td><td>dB</td><td><code>data_volume</code>；<strong>只在 AGC 开启（STAGE ≥ 3）时才有值</strong>，否则恒为 0.0</td><td>STAGE ≥ 3 时与 <code>in</code> 相差 &lt; 6</td></tr>
+      <tr><td><code>vad</code></td><td>—</td><td><code>VAD_SILENCE=0 / VAD_SPEECH=1</code></td><td>说话时为 1</td></tr>
+      <tr><td><code>fps</code></td><td>帧/s</td><td>detect 实际处理帧率</td><td>30–31；&lt; 30 即饥饿</td></tr>
+      <tr><td><code>drop</code>/<code>gap</code></td><td>次</td><td>AFE 拒收 / 输出断帧累计</td><td>稳定不增长</td></tr>
+      <tr><td><code>rb</code></td><td>%</td><td><code>ringbuff_free_pct</code>；2.4.6 中实测恒为 1.00，语义未明</td><td>仅看相对变化，勿按绝对值判读</td></tr>
+      <tr><td><code>p</code>/<code>p2</code></td><td>—</td><td>top1 / top2 概率</td><td><code>p</code> &gt; 0.6 且 <code>m</code> &gt; 0.15</td></tr>
+      <tr><td><code>m</code></td><td>—</td><td><code>p - p2</code></td><td>越高越可信</td></tr>
+      <tr><td><code>reason</code></td><td>—</td><td><code>prob</code> / <code>margin</code> / <code>unarmed</code> / <code>debounce</code></td><td>—</td></tr>
+      <tr><td><code>subword</code></td><td>—</td><td>音节序列，每个音节带 <code>▁</code> 词首标记</td><td>与 13.4 的格式一致</td></tr>
+      <tr><td><code>rejected</code></td><td>条</td><td><code>set_speech_commands</code> 拒绝的条数</td><td>必须为 0</td></tr>
+      <tr><td><code>raw</code></td><td>—</td><td>不带命令图的解码原文（4.1.4），<code>heard</code> 行专有</td><td>与 <code>str</code> 越接近越可信</td></tr>
+      <tr><td><code>str</code></td><td>—</td><td>套用词图后的识别结果字符串</td><td>应等于注册的拼音串</td></tr>
+      <tr><td><code>n</code></td><td>个</td><td><code>num</code>，候选条数；<code>n=0</code> 表示未匹配任何词条</td><td>命中时 1–5</td></tr>
+      <tr><td><code>name</code></td><td>—</td><td><code>temperature</code> / <code>clock</code> / <code>fireworks</code></td><td>—</td></tr>
+      <tr><td><code>stage</code></td><td>—</td><td><code>VOICE_STAGE</code> 的编译期取值</td><td>与固件一致</td></tr>
+      <tr><td><code>ext</code></td><td>次</td><td>本次窗口已获得的软延长次数</td><td>0–2</td></tr>
+      <tr><td><code>ms</code></td><td>ms</td><td>断帧持续时长</td><td>0 表示刚断</td></tr>
+      <tr><td><code>action</code></td><td>—</td><td><code>keep</code> / <code>clean</code> / <code>fault</code> / <code>wait</code></td><td>—</td></tr>
+      <tr><td><code>value</code></td><td>倍</td><td>实际生效的软件增益；STAGE &lt; 3 或 AGC 开启时恒报 1.0</td><td>1.0–8.0；1.0 表示未施加</td></tr>
+      <tr><td><code>state</code></td><td>—</td><td><code>ns</code> 行：<code>on</code> / <code>off</code> / <code>off-stage</code>；<code>display</code> 行不用</td><td>—</td></tr>
+    </table>
+
+    <h3>8.3 判读表（照此处置，不要自由发挥）</h3>
+    <table class="compact">
+      <tr><th>现象</th><th style="width:280px">结论</th><th style="width:90px">动作</th></tr>
+      <tr><td><code>in</code> 长期 &lt; −50 且安静</td><td>增益不足（D1）</td><td>P2</td></tr>
+      <tr><td><code>afe</code> 比 <code>in</code> 低 20 dB 以上</td><td>前端处理异常或在削波后衰减</td><td>查 NS/AGC 配置</td></tr>
+      <tr><td><code>fps</code> &lt; 30</td><td>时序饥饿（D10）</td><td>P5</td></tr>
+      <tr><td><code>gap</code> 在动画期间增长</td><td>DMA 余量不足（D9）</td><td>P5</td></tr>
+      <tr><td>电视时 <code>in</code> 抬到 −25 而 <code>p</code> &lt; 0.4</td><td>纯 SNR 问题（D2）</td><td>P3</td></tr>
+      <tr><td><code>m</code> 长期 &lt; 0.10</td><td>词条前缀冲突（D6/D7）</td><td>P4</td></tr>
+      <tr><td><code>reason=margin</code> 大量出现</td><td>门限过严或词表模糊</td><td>先降 <code>kAcceptMargin</code>，仍多则 P4</td></tr>
+      <tr><td><code>wake</code> 有、<code>cmd</code> 无、<code>timeout</code> 多</td><td>A 类假性唤不醒（D4）</td><td>P1</td></tr>
+    </table>
+
+    <h2 class="sec" id="s9">9. 验证方案</h2>
+
+    <h3>9.1 测试集</h3>
+    <table class="compact">
+      <tr><th style="width:130px">集合</th><th>内容</th><th style="width:120px">用途</th></tr>
+      <tr><td>V1 合成回放</td><td>Mac 扬声器播放同一段普通话合成语音，12 组</td><td>回归，必须 12/12</td></tr>
+      <tr><td>V2 真人口令</td><td>两人 × 各 15 次，S1 安静 1 m</td><td>主验收</td></tr>
+      <tr><td>V3 电视背景</td><td>固定节目 60 dB(A)，1.5 m，两人 × 各 15 次</td><td>鲁棒性验收</td></tr>
+      <tr><td>V4 误唤醒</td><td>电视连续 60 min，无人说话</td><td>FPR</td></tr>
+      <tr><td>V5 长稳</td><td>连续运行 60 min，含 10 次烟花动画</td><td><code>gap</code>/<code>drop</code>/内存</td></tr>
+    </table>
+
+    <h3>9.2 分层执行顺序</h3>
+    <ol>
+      <li><strong>台架</strong>：V1 全过，确认没有回归。</li>
+      <li><strong>P0 数据</strong>：V2 跑 10 次，采集 <code>in</code>/<code>fps</code>/<code>drop</code> 基线，写入下表。</li>
+      <li><strong>P1 判定</strong>：V2 + V1，比较感知唤醒率；V4 确认误唤醒未上升。</li>
+      <li><strong>P2 电平</strong>：V2 复测 <code>in</code> 是否落进 −30 ~ −18。</li>
+      <li><strong>P3 前端</strong>：V3 + V4。</li>
+      <li><strong>P5 时序</strong>：V5，看 <code>gap</code> 是否归零。</li>
+      <li><strong>P4 词表</strong>：最后一个做，重新录 V1 样本。</li>
+    </ol>
+
+    <h3>9.3 验收记录表（每轮填写）</h3>
+    <table class="compact">
+      <tr><th style="width:130px">阶段</th><th>V1</th><th>感知唤醒率</th><th>真唤醒率</th><th>FPR</th><th>P95 时延</th><th><code>in</code> 均值</th><th>internal_min</th></tr>
+      <tr><td>基线（STAGE=1 数据）</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>204,460</td></tr>
+      <tr><td>STAGE=1（USB 修复后）</td><td>12/12</td><td>真人未测</td><td>回放 12/12</td><td>1 小时未测</td><td>未测</td><td>真人未测</td><td>221,548 B</td></tr>
+      <tr><td>STAGE=2</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>STAGE=3</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>STAGE=4</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>STAGE=5（实板抽测）</td><td>完整流程 0/6</td><td>未测</td><td>回放 1/6</td><td>未测</td><td>未测</td><td>未测</td><td>221,120 B</td></tr>
+    </table>
+
+    <h3>9.4 统计脚本骨架</h3>
+    <p>用现有 <code>scripts/esp32-logs.py</code> 抓串口落盘，再用下面这段统计。不要手工数。</p>
+<pre><code><span class="kw">import</span> re, collections
+pat = re.compile(<span class="st">r"VOICE (\w+)(.*)"</span>)
+kv  = re.compile(<span class="st">r"(\w+)=(\S+)"</span>)
+rows = collections.defaultdict(list)
+<span class="kw">for</span> line <span class="kw">in</span> open(<span class="st">"tmp.log"</span>):
+    m = pat.search(line)
+    <span class="kw">if</span> <span class="kw">not</span> m: <span class="kw">continue</span>
+    rows[m.group(1)].append(dict(kv.findall(m.group(2))))
+<span class="kw">print</span>(<span class="st">"wake  "</span>, len(rows[<span class="st">"wake"</span>]))
+<span class="kw">print</span>(<span class="st">"cmd   "</span>, len(rows[<span class="st">"cmd"</span>]))
+<span class="kw">print</span>(<span class="st">"reject"</span>, collections.Counter(r[<span class="st">"reason"</span>] <span class="kw">for</span> r <span class="kw">in</span> rows[<span class="st">"reject"</span>]))
+<span class="kw">print</span>(<span class="st">"gap   "</span>, sum(<span class="kw">int</span>(r[<span class="st">"ms"</span>]) <span class="kw">for</span> r <span class="kw">in</span> rows[<span class="st">"gap"</span>]))
+fps = [<span class="kw">int</span>(r[<span class="st">"fps"</span>]) <span class="kw">for</span> r <span class="kw">in</span> rows[<span class="st">"meter"</span>]]
+<span class="kw">print</span>(<span class="st">"fps min"</span>, <span class="kw">min</span>(fps) <span class="kw">if</span> fps <span class="kw">else</span> <span class="st">"-"</span>)</code></pre>
+
+    <h2 class="sec" id="s10">10. 风险与坑位</h2>
+
+    <table class="compact">
+      <tr><th style="width:52px">编号</th><th style="width:210px">风险</th><th>后果</th><th style="width:230px">对策</th></tr>
+      <tr><td>R1</td><td>开 NS 后 CPU 上升，<code>fps</code> 掉到 30 以下</td><td>反而更差，且难归因</td><td>开 NS 前后各测一次 <code>fps</code>；掉帧则先做 P5 再回来开 NS</td></tr>
+      <tr><td>R2</td><td>AGC 压缩把「魂」的起始辅音压掉</td><td>唤醒变难</td><td>对比 AGC vs <code>kLinearGain</code> 两套的 <code>p</code> 均值，取高者；必要时降 <code>kAgcCompressDb</code></td></tr>
+      <tr><td>R3</td><td>关闭 MultiNet 内部阈值后误唤醒上升</td><td>屏幕乱跳</td><td>V4 必测；超 1/h 则把 <code>set_det_threshold</code> 设 0.2 作为粗筛</td></tr>
+      <tr><td>R4</td><td>窗口延长到 12 s 让用户以为「卡住了」</td><td>体验倒退</td><td>倒计时环必须可见；环走完立即收起，不留残影</td></tr>
+      <tr><td>R5</td><td>删除双声词条后旧使用习惯失效</td><td>README 与实际不符</td><td>同步更新 <code>README.md</code> 与 <code>PROGRESS.md</code>；用「两次 Wake 视为确认」补偿</td></tr>
+      <tr><td>R6</td><td>meter 日志在 115200 下阻塞</td><td>自己造成丢帧</td><td>周期 ≥ 500 ms；USB 发送非阻塞。量产可设 <code>kMeterPeriodMs=0</code></td></tr>
+      <tr><td>R7</td><td>并入作品 1–3 后 WiFi 与识别争 core 0</td><td>两套功能都退化</td><td>合并时重新评估核分配；WiFi 任务需降到低优先级，或识别独占 core 0</td></tr>
+      <tr><td>R8</td><td>麦克风 L/R 引脚接错，左槽近乎静音</td><td>「完全唤不醒」</td><td>用 <code>in</code> 一秒确认；接线指南见 <code>doc/INMP441-ESP32-S3接线指南.html</code></td></tr>
+    </table>
+
+    <h2 class="sec" id="s11">11. 实施计划</h2>
+
+    <table class="compact">
+      <tr><th style="width:70px">阶段</th><th style="width:240px">交付物</th><th style="width:140px">验收</th><th style="width:100px">回滚</th><th style="width:90px">状态</th></tr>
+      <tr>
+        <td><span class="phase p0">P0</span></td>
+        <td><code>voice_params.h</code>、<code>voice_meter.*</code>、meter/pipe/heard/调试键</td>
+        <td>4.1.5 四条全过</td>
+        <td><code>STAGE=0</code></td>
+        <td class="ok">已实现，编译通过</td>
+      </tr>
+      <tr>
+        <td><span class="phase p1">P1</span></td>
+        <td><code>judge()</code>、<code>Window</code>/<code>tickWindow</code>、倒计时环</td>
+        <td>感知唤醒率 +15pp；V4 ≤ 1/h</td>
+        <td><code>STAGE=1</code></td>
+        <td>已实现，待上机验证</td>
+      </tr>
+      <tr>
+        <td><span class="phase p2">P2</span></td>
+        <td>AGC 或 <code>kLinearGain</code>、削顶保护</td>
+        <td><code>in</code> 落入 −30 ~ −18</td>
+        <td><code>STAGE=2</code></td>
+        <td>已实现，待上机验证</td>
+      </tr>
+      <tr>
+        <td><span class="phase p3">P3</span></td>
+        <td><code>ns_init</code> + VAD 参数 + <code>N</code> 键</td>
+        <td>V3 ≥ 80%；A/B 有正收益</td>
+        <td><code>STAGE=3</code></td>
+        <td>已实现，待上机验证</td>
+      </tr>
+      <tr>
+        <td><span class="phase p4">P5</span></td>
+        <td>DMA 8×192、核迁移、断帧分级恢复</td>
+        <td><code>fps</code> ≥ 30；<code>gap</code> 归零</td>
+        <td><code>STAGE=4</code></td>
+        <td>已实现，待上机验证</td>
+      </tr>
+      <tr>
+        <td><span class="phase p4">P4</span></td>
+        <td>词表重排、命令词改写</td>
+        <td>V1 重录后 12/12；<code>m</code> 提升</td>
+        <td><code>STAGE=3</code></td>
+        <td>已实现（含失败回退），词表待实机确认</td>
+      </tr>
+    </table>
+
+    <div class="note">
+      <strong>顺序说明：</strong>P5 提到 P4 之前，因为 P4 改词表必须重新录样本，若此时时序还在丢帧，新样本的失败原因无法归因。
+    </div>
+
+    <div class="warn">
+      <strong>P4 的词表是唯一有硬失败风险的一项：</strong><code>wen du duo shao</code> 与 <code>xian zai ji dian</code> 的拼音拼写尚未在板上被 <code>check_speech_command</code> 验证。代码已做保护——首选词表被拒时自动回退到旧 5 条并打印 <code>VOICE vocabulary rejected, using legacy list</code>，不会导致初始化失败。实机若看到这行，改回旧拼音即可。
+    </div>
+
+    <h2 class="sec" id="s12">12. 变更记录与一致性校准</h2>
+
+    <table class="compact">
+      <tr><th style="width:80px">版本</th><th style="width:110px">日期</th><th>变更</th></tr>
+      <tr><td>v1.5</td><td>2026-12-06</td><td>核实启动词表兼容格式、分离新旧词表的动作路由、绑定倒计时与实际截止时间，并验证 USB 日志反压与阶段回放。</td></tr>
+      <tr>
+        <td>v1.0</td><td>2026-12-05</td>
+        <td>首版：现状盘点、缺陷 D1–D12、P0–P6 分级方案、参数表、日志规范、验收口径。</td>
+      </tr>
+      <tr>
+        <td>v1.4</td><td>2026-12-05</td>
+        <td>
+          词表注册改用<strong>子词序列</strong>：<code>esp_mn_phrase_t.phonemes</code> 填 <code>▁kan ▁wen ▁du</code> 形式，绕过库的 G2P，<code>set_speech_commands</code> 首次返回 <code>rejected=0</code>。同时记录三条否掉的路径（<code>set_speech_commands</code> 裸拼音、<code>esp_mn_commands_add</code>、声调数字/中文字符），新增第 13 章。日志新增 <code>word</code> / <code>words</code> 两行。
+        </td>
+      </tr>
+      <tr>
+        <td>v1.2</td><td>2026-12-05</td>
+        <td>
+          新增 <code>kDebugTrio</code> 与 4.5.3 三词对照实验：把「魂大人 / 魂大哥 / 魂小哥」同时注册为三条唤醒词（id 1/2/3），用混淆矩阵量出模型的实际区分能力与互相误唤醒比例。该开关为诊断用，量产保持 <code>false</code>；参数表增至 36 项。
+        </td>
+      </tr>
+      <tr>
+        <td>v1.1</td><td>2026-12-05</td>
+        <td>
+          按本文档落地 P0–P5 代码，并同步修正文档：
+          <ul style="margin:6px 0 0">
+            <li>新增 <code>voice_params.h</code>、<code>voice_meter.h/.cpp</code>，<code>recognizer.cpp</code> 全面参数化；</li>
+            <li>新增 <code>heard</code> 行（4.1.4），把每次解码结果实时打入串口；</li>
+            <li>窗口逻辑由「detect 内联」改为 <code>Window</code> + <code>tickWindow</code>，与 5.4 一致；</li>
+            <li>固定增益由 <code>cfg-&gt;afe_linear_gain</code> 改为 <code>afe_adjust_gain()</code>，以支持运行时 <code>G</code> 键；</li>
+            <li>倒计时环由「画弧」改为「60 个圆点」，因 Adafruit_GFX 无弧线接口；</li>
+            <li>参数表补齐 35 项，并标注哪些受 <code>VOICE_STAGE</code> 门控。</li>
+          </ul>
+        </td>
+      </tr>
+    </table>
+
+    <h3>12.1 自动校准方式</h3>
+    <p>文档与代码的一致性不靠人工保证，跑一个脚本即可：</p>
+<pre><code>python3 scripts/check-voice-sync.py          <span class="cm"># 按目标态 STAGE=5 比对</span>
+python3 scripts/check-voice-sync.py --stage 1 <span class="cm"># 按当前默认态比对，分级项跳过</span></code></pre>
+    <p>脚本做三件事，任一不符即非零退出：</p>
+    <ol>
+      <li>把 <code>voice_params.h</code> 的 35 个 <code>constexpr</code> 与本文第 7 节逐项比数值（三元表达式按 STAGE 取分支）；</li>
+      <li>把第 8.1 节的日志行型与源码里的 <code>printf</code> 格式串比字段集合，双向检查「文档有代码没有」和「代码有文档没有」；</li>
+      <li>比对文档 5.1 片段与头文件的 <code>VOICE_STAGE</code> 默认值。</li>
+    </ol>
+
+    <div class="note">
+      <strong>改代码时的规矩：</strong>先改 <code>voice_params.h</code>，再改本文第 7 节，然后跑脚本；先改文档不改代码，或反序操作，都会留下不同步。
+    </div>
+
+    <h3>12.2 编译校验记录</h3>
+    <table class="compact">
+      <tr><th style="width:120px">配置</th><th style="width:150px">Flash 占用</th><th style="width:150px">全局 RAM</th><th>结果</th></tr>
+      <tr><td>STAGE=1（默认）</td><td>1,493,630 B（47%）</td><td>37,380 B（11%）</td><td class="ok">编译通过</td></tr>
+      <tr><td>STAGE=5</td><td>1,495,190 B（47%）</td><td>37,404 B（11%）</td><td class="ok">编译通过</td></tr>
+      <tr><td><code>kDebugTrio=true</code></td><td>约 1,491 KB</td><td>—</td><td class="ok">编译通过（不注册动作口令，体积略小）</td></tr>
+      <tr><td>改前基线</td><td>1,490,496 B</td><td>—</td><td>—</td></tr>
+    </table>
+    <p class="small">构建命令与 README 一致，FQBN 为 <code>esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,USBMode=hwcdc,CDCOnBoot=cdc,PartitionScheme=huge_app</code>；两档相对基线的增量分别为 +3.1 KB 与 +4.7 KB。</p>
+
+    <h2 class="sec" id="s13">13. 实测发现：词表注册路径是错的（2026-12-05 22:56）</h2>
+
+    <div class="risk">
+      <strong>这一节推翻本文档原先的假设，必须先读。</strong>第 4.5 节按「注册拼音 → 库负责转音素」设计，实测证明这条路对 <code>mn7_cn</code> 根本不成立。
+    </div>
+
+    <h3>13.1 证据链</h3>
+    <ol>
+      <li>新固件（STAGE=1）开机，5 条词<strong>全部</strong>被判无效：
+<pre><code>Command KaN WfN Do is invalid, please check format.
+E MN_COMMAND: invalid command, please check format, kan wen du (KaN WfN Do).
+Command Fal YaN Wn is invalid, please check format.
+E MN_COMMAND: invalid command, please check format, fang yan hua (Fal YaN Wn).</code></pre></li>
+      <li>这 5 条的顺序（<code>kan wen du</code> → <code>hun da ren</code> → <code>hun da ren hun da ren</code> → <code>kan shi jian</code> → <code>fang yan hua</code>）与 <code>tools/pack_models.py</code> 写进分区的 <code>fst/commands_cn.txt</code> 完全一致，且出现在模型 banner 之前 —— 说明它们来自分区文件在 <code>mn-&gt;create()</code> 时的解析，不是 C++ 里的词表。</li>
+      <li><code>KaN / WfN / Fal / hcN</code> 这些标记与官方 <code>tool/README.md</code> 里英文示例 <code>"hello world" → hcLb WkLD</code> 属于同一个 26 字母表，即 <strong>flite 英文 G2P</strong> 的输出。</li>
+      <li>决定性证据：模型分区里 <code>multinet_model/mn7_cn/vocab</code> 的内容是
+<code>▁a ▁ai ▁an ▁ang ▁ao ▁ba ▁bai …</code> —— <strong>带词首标记 ▁ 的拼音音节 BPE 词表，不是音素表</strong>。mn7_cn 是文本/BPE 级模型，根本不接受音素序列。</li>
+    </ol>
+
+    <h3>13.2 结论</h3>
+    <p><code>mn-&gt;set_speech_commands()</code>（<code>esp_mn_phrase_t</code> 词链）走的是 **MultiNet5/6 的音素图**路径：内部先做 G2P 把拼音转成音素，再建 FST。对 BPE 词表的 mn7_cn，这一步必然产出词表里不存在的符号，于是全部 invalid，FST 退化为空/垃圾。识别仍然能出结果，但置信度只有 0.15–0.45 —— 与「随机命中」相符。</p>
+
+    <p>正确接口是 <code>esp_mn_speech_commands.h</code> 提供的文本直入路径：</p>
+<pre><code><span class="kw">esp_err_t</span> esp_mn_commands_alloc(<span class="kw">const</span> esp_mn_iface_t *multinet, model_iface_data_t *model_data);
+<span class="kw">esp_err_t</span> esp_mn_commands_clear();
+<span class="kw">esp_err_t</span> esp_mn_commands_add(<span class="kw">int</span> command_id, <span class="kw">const</span> <span class="kw">char</span> *string);
+esp_mn_error_t *esp_mn_commands_update();   <span class="cm">// NULL = 全部解析成功</span>
+<span class="kw">void</span> esp_mn_commands_print();              <span class="cm">// 打印已注册条目，用于自检</span></code></pre>
+
+    <h3>13.3 换 API 也不行：实测记录</h3>
+    <p>先把 <code>voice_vocabulary.cpp</code> 切到 <code>esp_mn_commands_alloc/clear/add/update</code>（文本直入）试了一轮，<strong>失败</strong>：</p>
+<pre><code>Command KaN WfN Do is invalid, please check format.
+VOICE words add rc=259 text=kan wen du
+VOICE vocabulary rejected, using legacy list
+Command KaN WfN Do is invalid, please check format.
+VOICE words add rc=259 text=kan wen du
+VOICE init failed: Chinese vocabulary</code></pre>
+    <p><code>add()</code> 内部同样先跑 G2P（那行 <code>KaN WfN Do</code> 就是它打的），所以 <code>rc=259</code>（<code>ESP_ERR_INVALID_STATE</code>）。再做一轮写法探针，一次试五种拼写：</p>
+    <table class="compact">
+      <tr><th style="width:170px">写法</th><th style="width:90px">rc</th><th>结论</th></tr>
+      <tr><td><code>kan1 wen1 du4</code></td><td class="bad">259</td><td>声调数字在词尾：不接受</td></tr>
+      <tr><td><code>ka1n we1n du4</code></td><td class="bad">259</td><td>声调数字插在韵母中：不接受</td></tr>
+      <tr><td><code>kan wen du</code></td><td class="bad">259</td><td>裸拼音：不接受</td></tr>
+      <tr><td><code>hun2 da4 ren2</code></td><td class="bad">259</td><td>同上</td></tr>
+      <tr><td><code>看温度</code></td><td class="bad">崩溃重启</td><td>传中文字符会让库直接 panic，<strong>切勿</strong>尝试</td></tr>
+    </table>
+    <p>所以「换成文本 API」这条路走不通，<code>esp_mn_commands_add</code> 与 <code>set_speech_commands</code> 共用同一套 G2P。</p>
+
+    <h3>13.4 真正的钩子：<code>phonemes</code> 填子词序列</h3>
+    <p>两个证据指向同一点：</p>
+    <ul>
+      <li><code>libmultinet.a</code> 里存在符号 <code>phrase_init_from_subword_tokens</code>，与 <code>phrase_init_from_phoneme_cn/en</code> 并列；</li>
+      <li>模型词表 408 个 token 全部是 <code>▁</code> + 无调拼音音节（<code>▁kan ▁wen ▁du ▁hun ▁da ▁ren …</code>），而 <code>▁da4</code> 之类带调的<strong>不存在</strong>。</li>
+    </ul>
+    <p>结论：<code>esp_mn_phrase_t.phonemes</code> 对 BPE 模型应填「空格分隔的子词序列」，而不是音素。填了它，库才会走 <code>phrase_init_from_subword_tokens</code>，绕过 G2P：</p>
+<pre><code><span class="cm">// "hun da ren" -&gt; "▁hun ▁da ▁ren"（U+2581 是词首标记）</span>
+<span class="kw">void</span> toSubword(<span class="kw">const</span> <span class="kw">char</span> *text, <span class="kw">char</span> *out, <span class="kw">size_t</span> size) {
+    <span class="kw">size_t</span> n = 0;
+    <span class="kw">const</span> <span class="kw">char</span> kMark[] = <span class="st">"\xe2\x96\x81"</span>;
+    <span class="kw">for</span> (<span class="kw">const</span> <span class="kw">char</span> *p = text; *p &amp;&amp; n + 4 &lt; size; ++p)
+        *p == <span class="st">' '</span> ? (memcpy(out + n, kMark, 3), n += 3) : (out[n++] = *p);
+    out[n] = 0;
+}
+phrases[i].phonemes = subword[i];   <span class="cm">// 关键一行</span></code></pre>
+    <p>代码已按此实现，开机逐条打印子词串便于核对。<strong>2026-12-05 23:15 上板验证通过：</strong></p>
+<pre><code>VOICE word subword=▁kan ▁wen ▁du
+VOICE word subword=▁hun ▁da ▁ren
+VOICE word subword=▁kan ▁shi ▁jian
+VOICE word subword=▁fang ▁yan ▁hua
+VOICE words count=4 rejected=0
+VOICE ready</code></pre>
+    <p><code>rejected=0</code> 是第一次出现的零拒绝——此前所有写法都会在 G2P 处被判无效。两个实现要点：</p>
+    <ul>
+      <li><strong>每个音节都要带 <code>▁</code>，包括第一个。</strong>最初只在空格处插标记，得到 <code>kan▁wen▁du</code>，虽然也 <code>rejected=0</code>，但与词表 <code>▁kan ▁wen ▁du</code> 不同源，故修正。</li>
+      <li><strong>不要调用 <code>check_speech_command()</code> 做前置校验。</strong>它按音素语义校验子词串，会把合法输入判死；直接交给 <code>set_speech_commands()</code>，用返回的 <code>errors-&gt;num</code> 判定。</li>
+    </ul>
+    <p class="small">识别率是否真正恢复，还需人工喊一次「魂大人」看 <code>heard</code> 与 <code>p</code>，见第 9 节验收。</p>
+
+    <h3>13.5 启动词表兼容性与回放结果</h3>
+    <ol>
+      <li>实板确认，缺失或空的 <code>fst/commands_cn.txt</code> 会在 ESP-SR 2.4.6 中触发重启，编号 0 会使 <code>build_fsts</code> 越界。正编号三列记录 <code>1,hun da ren,hun da ren</code> 消除了开机告警，但连续回放仅完成 7/12。中性记录 <code>1,a,a</code> 在初始化时重启。发布模型保留一行能通过整轮回放的兼容记录，预检查会报告一次拒绝。开始监听前由应用注册正式 BPE 词表，五条均通过。</li>
+      <li>若子词方案仍失败，退路是离线 FST：官方 <code>tool/fst/prepare_for_fst.py</code> 用 <code>bpe.model</code> 把命令转成 <code>commands_tokens.txt</code> + <code>tokens.txt</code> 放进 <code>multinet_model/fst/</code>。该脚本依赖 <code>sentencepiece</code>，本机装不上（无编译器），需要另找环境或在 <code>pack_models.py</code> 里用词表做等价的最长匹配分词。</li>
+      <li>命令事件按实际注册的词表路由。新版时间词和旧双喊词虽然都用 ID 3，分别会进入时钟和唤醒动作。默认阶段保留旧口令与单声、双声唤醒。</li>
+    </ol>
+
+    <h3>13.4 同批实测数值（可信部分）</h3>
+    <table class="compact">
+      <tr><th style="width:170px">项</th><th>读数</th><th>判读</th></tr>
+      <tr><td><code>VOICE pipe</code></td><td><code>aec=0 se=0 wn=0 ns=0 agc=0 vad=1 stage=1</code></td><td>与配置一致；库的 <code>print_pipeline</code> 在 2.4.6 里无输出，已改为自汇总</td></tr>
+      <tr><td><code>fps</code></td><td>30–31</td><td class="ok">时序健康，无饥饿</td></tr>
+      <tr><td><code>drop</code>/<code>gap</code></td><td>0 / 0</td><td class="ok">音频链路稳定</td></tr>
+      <tr><td><code>in</code></td><td>−38.0 ~ −47.1 dBFS（安静，无人说话）</td><td>本底噪声偏高；说话时应达 −25 以上，否则查增益</td></tr>
+      <tr><td><code>afe</code></td><td>恒 0.0</td><td>AGC 关闭时该字段无意义，已修正文档</td></tr>
+      <tr><td><code>rb</code></td><td>恒 1.00</td><td>2.4.6 中语义未明，勿按绝对值判读，已修正文档</td></tr>
+      <tr><td><code>gain</code></td><td>1.0</td><td>STAGE=1 未施加软件增益；此前误报 4.0，已修正</td></tr>
+    </table>
+
+    <h2 class="sec" id="apx">附录</h2>
+
+    <h3>A. 本设计涉及的全部 esp-sr 接口</h3>
+<pre><code><span class="cm">// AFE</span>
+afe_config_t *afe_config_init(<span class="kw">const</span> <span class="kw">char</span> *input_format, srmodel_list_t *models,
+                             afe_type_t type, afe_mode_t mode);
+esp_afe_sr_data_t *afe-&gt;create_from_config(afe_config_t *cfg);
+<span class="kw">int</span>  afe-&gt;feed(esp_afe_sr_data_t *, <span class="kw">const</span> int16_t *in);
+afe_fetch_result_t *afe-&gt;fetch_with_delay(esp_afe_sr_data_t *, TickType_t ticks);
+<span class="kw">int</span>  afe-&gt;reset_buffer(esp_afe_sr_data_t *);
+<span class="kw">int</span>  afe-&gt;get_feed_chunksize(esp_afe_sr_data_t *);
+<span class="kw">int</span>  afe-&gt;get_fetch_chunksize(esp_afe_sr_data_t *);
+<span class="kw">void</span> afe-&gt;print_pipeline(esp_afe_sr_data_t *);
+<span class="kw">int</span>  afe-&gt;enable_ns(esp_afe_sr_data_t *);   <span class="cm">// 0 disabled, 1 enabled, -1 fail</span>
+<span class="kw">int</span>  afe-&gt;disable_ns(esp_afe_sr_data_t *);
+<span class="kw">int</span>  afe-&gt;enable_agc / disable_agc / enable_aec / disable_aec;
+
+<span class="cm">// MultiNet</span>
+model_iface_data_t *mn-&gt;create(<span class="kw">const</span> <span class="kw">char</span> *name, <span class="kw">int</span> duration_ms);
+esp_mn_state_t mn-&gt;detect(model_iface_data_t *, int16_t *data);
+esp_mn_results_t *mn-&gt;get_results(model_iface_data_t *);
+<span class="kw">int</span>  mn-&gt;clean(model_iface_data_t *);
+<span class="kw">int</span>  mn-&gt;set_det_threshold(model_iface_data_t *, <span class="kw">float</span>);
+<span class="kw">int</span>  mn-&gt;get_samp_chunksize(model_iface_data_t *);
+<span class="kw">int</span>  mn-&gt;check_speech_command(model_iface_data_t *, <span class="kw">char</span> *);
+esp_mn_error_t *mn-&gt;set_speech_commands(model_iface_data_t *, esp_mn_node_t *);</code></pre>
+
+    <h3>B. 词表（P4 之后）</h3>
+<pre><code>ID 1  wen du duo shao     温度多少
+ID 2  hun da ren          魂大人（唤醒）
+ID 3  xian zai ji dian    现在几点
+ID 4  fang yan hua        放烟花
+
+约束：任意两条不得共享超过 1 个音节前缀；总条数 ≤ 5（ESP_MN_RESULT_MAX_NUM）。</code></pre>
+
+    <h3>C. 参考资料</h3>
+    <ul>
+      <li><code>prototypes/voice_commands/recognizer.cpp</code>（现状实现，218 行）</li>
+      <li><code>prototypes/voice_commands/PROGRESS.md</code>（含 <code>rc=-1 bytes=0</code> 故障记录）</li>
+      <li><code>doc/CODE_CONVENTIONS.md</code>（R1 单文件 400 行、R2 模块职责）</li>
+      <li><code>doc/INMP441-ESP32-S3接线指南.html</code>（接线与 L/R 声道选择）</li>
+      <li>ESP-SR 2.4.6 头文件：<code>esp_afe_config.h</code>、<code>esp_afe_sr_iface.h</code>、<code>esp_mn_iface.h</code></li>
+    </ul>
+
+    <p class="small" style="margin-top:28px">本文档为实施依据。任何与本文档冲突的实现都应先改文档，再改代码。</p>
+  </main>
+</div>
+</body>
+</html>

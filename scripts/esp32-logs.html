@@ -29,13 +29,20 @@
       color: inherit; background: #101718; padding: 9px 10px; font: inherit; font-size: 14px;
     }
     input::placeholder { color: var(--muted); }
-    label, a, .summary { font-size: 13px; }
+    label, button, a, .summary { font-size: 13px; }
     label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
     input[type="checkbox"] { accent-color: var(--accent); }
-    a {
-      color: #10251e; background: var(--accent); border-radius: 6px; padding: 9px 12px;
+    button, a {
+      border-radius: 6px; padding: 9px 12px;
       text-decoration: none; font-weight: 650;
     }
+    button {
+      color: inherit; background: #101718; border: 1px solid var(--border);
+      font-family: inherit; cursor: pointer;
+    }
+    button:enabled:hover { border-color: var(--accent); }
+    button:disabled { opacity: .55; cursor: default; }
+    a { color: #10251e; background: var(--accent); }
     a:hover { background: #c3f4df; }
     :focus-visible { outline: 2px solid #c3f4df; outline-offset: 3px; }
     .summary {
@@ -67,6 +74,7 @@
     <div class="tools">
       <input id="filter" type="search" placeholder="搜索日志" aria-label="搜索日志" autocomplete="off">
       <label><input id="follow" type="checkbox" checked>跟随最新</label>
+      <button id="serial-control" type="button" disabled>释放串口</button>
       <a href="/logs.txt" download>导出全部日志</a>
     </div>
     <div class="summary">
@@ -83,9 +91,12 @@
     const matches = document.getElementById('matches');
     const connection = document.getElementById('connection');
     const device = document.getElementById('device');
+    const serialControl = document.getElementById('serial-control');
     let entries = [];
     let latest = 0;
     let stream = '';
+    let serialReleased = false;
+    let serialAction = '';
 
     function render() {
       const term = filter.value.toLowerCase();
@@ -101,6 +112,11 @@
 
     async function refresh() {
       try {
+        if (serialAction) {
+          const response = await fetch(`/api/serial/${serialAction}`, { method: 'POST' });
+          if (!response.ok) throw new Error(response.status);
+          serialAction = '';
+        }
         const response = await fetch(`/api/logs?after=${latest}&stream=${stream}`);
         if (!response.ok) throw new Error(response.status);
         const data = await response.json();
@@ -113,9 +129,14 @@
         count.textContent = `保留 ${data.retained.toLocaleString()} / ${data.limit.toLocaleString()} 行`;
         connection.dataset.live = String(data.connected);
         device.textContent = data.connected ? `已连接 ${data.status}` : data.status;
+        serialReleased = data.released;
+        serialControl.textContent = serialReleased ? '重新连接' : '释放串口';
+        serialControl.disabled = Boolean(serialAction);
       } catch {
         connection.dataset.live = 'false';
-        device.textContent = '日志工具已断开，正在重连';
+        device.textContent = serialAction ? '串口操作失败，正在读取状态' : '日志工具已断开，正在重连';
+        serialAction = '';
+        serialControl.disabled = true;
       } finally {
         setTimeout(refresh, 500);
       }
@@ -124,6 +145,10 @@
     filter.addEventListener('input', render);
     follow.addEventListener('change', () => {
       if (follow.checked) log.scrollTop = log.scrollHeight;
+    });
+    serialControl.addEventListener('click', () => {
+      serialControl.disabled = true;
+      serialAction = serialReleased ? 'connect' : 'release';
     });
     refresh();
   </script>

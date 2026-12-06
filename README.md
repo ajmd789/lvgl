@@ -23,6 +23,8 @@ python3 scripts/build-work.py
 
 脚本按编号生成 `target/default-work/work-N.bin`。选 `4` 时使用 Arduino CLI 和 ESP-SR，生成包含语音模型的 `work-4.bin`。选 `1`–`3` 时使用 Rust。单独运行 `cargo build --release` 只适用于作品 1–3。[作品 4 构建依赖](prototypes/voice_commands/README.md#构建)
 
+构建完成后，按[烧录合并镜像](#烧录合并镜像)操作，所选作品将在 ESP32-S3 下次启动时生效。
+
 ---
 
 ## 1. 硬件接线
@@ -87,9 +89,19 @@ espflash --version
 
 ## 3. 编译与烧录
 
-### 按编号构建（作品 1–4）
+### 烧录合并镜像
 
-在项目根目录执行 `python3 scripts/build-work.py`，把镜像生成到电脑。ESP32 上电时从板载 Flash 启动，烧录后所选的默认作品才会生效。合并镜像的写入起点为 `0x0`，如果板上有需保留的数据，烧录前先备份 Flash。
+在项目根目录先构建，再烧录。两个脚本都读取 `default-work.txt`。如果板上有需保留的数据，烧录前先备份 Flash。
+
+通过 USB 连接板子。若日志查看器正在读取串口，先点「释放串口」，等页面显示「串口已释放，可以烧录」。烧录完成后，点「重新连接」继续查看日志。
+
+```sh
+python3 scripts/build-work.py && python3 scripts/flash-work.py
+```
+
+烧录脚本会用 `espflash` 自动识别唯一的开发板串口。连接多块板时，用 `espflash list-ports` 查到端口，再运行 `python3 scripts/flash-work.py --port /dev/cu.usbmodem1101`，将示例端口换成实际端口。
+
+作品 4 使用 `esptool` 5.3 或更新版本。脚本会先写入并校验应用和语音模型，然后检查引导程序和分区表，跳过已匹配的内容。macOS 上可自动使用 Arduino ESP32 板卡包里的 `esptool`，也可用 `--esptool` 指定路径。作品 1–3 使用 `espflash` 写入构建好的镜像。
 
 ### Cargo 构建与烧录（作品 1–3，Windows 示例）
 
@@ -99,18 +111,19 @@ espflash --version
 # 1. 编译 Release 固件
 cargo build --release
 
-# 2. 烧录（ESP32 通过 USB 连着，串口一般是 COM3）
-espflash flash --port COM3 --after hard-reset target/xtensa-esp32s3-none-elf/release/gc9a01-esp32s3
-
-# 3. 断电再重新上电（不是只按复位键），让芯片跑新固件
+# 2. 确认串口并烧录 Rust ELF（COM3 是示例）
+espflash list-ports
+espflash flash --port COM3 target/xtensa-esp32s3-none-elf/release/gc9a01-esp32s3
 ```
 
 也可以直接用 `cargo run --release`（`.cargo/config.toml` 里配了 runner 为 `espflash flash --monitor`，会烧录并打开串口监视器）。
 
 **烧录常见报错：**
 
-- `serial_not_found` / COM3 变 `Unknown`：USB 重新插拔一次，或关掉占用串口的串口监视器 / PlatformIO 后台服务。
-- `Failed to connect to the device`：重试一次，或加 `--after hard-reset`。
+- `No such file or directory (os error 2)` 或 `serial_not_found`。用 `espflash list-ports` 重新确认串口，macOS 上用 `/dev/cu.*` 路径。列表里没有板子时，重新插拔 USB 或换一条支持数据传输的 USB 线。
+- 一直停在 `Connecting...` 或出现 `Failed to connect to the device`。如果只显示 `Connecting...`，可按 `Ctrl+C` 结束本次尝试。确认选中的是开发板，停止占用该串口的日志查看器、串口监视器或 PlatformIO 后重试。
+- `Timeout while running FlashDeflData command`。这是压缩数据传输超时。烧录作品 4 时用 `python3 scripts/flash-work.py`，脚本按分区写入并关闭压缩。
+- `Monitor options were provided, but --monitor/-M flag isn't set`。串口监视选项需要加 `--monitor` 才会生效。若同一次运行还报连接错误，请按连接错误排查。
 - `ESP-IDF App Descriptor missing`：`esp-bootloader-esp-idf` 版本需 ≥0.6.0（本项目已固定）。
 
 ---
@@ -139,7 +152,7 @@ cargo build --release
 python3 scripts/esp32-logs.py
 ```
 
-查看器保留接收到的最新 15,000 行。搜索只筛选当前显示，点「导出全部日志」会保存缓冲区里的全部日志。要抓启动或报错日志，先打开查看器再复现。停止进程会清空内存缓冲，烧录前可在启动查看器的终端按 Ctrl+C 释放串口。
+查看器保留接收到的最新 15,000 行。搜索只筛选当前显示，点「导出全部日志」会保存缓冲区里的全部日志。点「释放串口」会暂停接收并保留已有日志，点「重新连接」后继续接收。停止进程会清空内存缓冲。
 
 #### 串口工具（Windows 示例）
 
@@ -315,7 +328,9 @@ export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 # 2) 注入凭据后编译、烧录
 set -a; source .env.local; set +a
 cargo build --release
-espflash flash --port /dev/cu.usbmodem101 --after hard-reset \
+espflash list-ports
+# 用上一步查到的板子串口替换示例路径
+espflash flash --port /dev/cu.usbmodem1101 \
   target/xtensa-esp32s3-none-elf/release/gc9a01-esp32s3
 ```
 
