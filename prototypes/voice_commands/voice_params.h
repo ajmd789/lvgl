@@ -41,6 +41,14 @@ constexpr int64_t  kSoftZoneUs     = 2000000;
 constexpr int64_t  kSpeechHoldUs   = 500000;
 constexpr int      kSoftExtendMax  = (VOICE_STAGE >= 2) ? 2 : 0;
 
+// ---- playback ----
+// Digital headroom trim for the MAX98357. The clips peak at -2.7 dBFS and the
+// amp sits at 9 dB gain, where a full-scale sample asks for 5.1 V of swing. On a
+// 5 V rail that sags under the amp's 0.6-1.2 A peaks the loud syllables clip, so
+// the TX path is shifted down by 6 dB per step. 1 leaves about 2 dB of headroom
+// on a nominal 5 V rail; the serial command 'V' steps through 0/1/2 at runtime.
+constexpr int      kSpeakShiftBits = 1;
+
 // ---- P2 level ----
 constexpr bool     kAgcEnable      = (VOICE_STAGE >= 3);
 constexpr int      kAgcTargetDbfs  = 3;

@@ -20,9 +20,35 @@
 | WS | GPIO6，I²S 字选择 |
 | SD | GPIO7，ESP32 数据输入 |
 
-沿用 GC9A01 的 CS 9、DC 10、MOSI 11、SCK 12、RST 18。麦克风的 I²S 与屏幕的 SPI 各用自己的时钟线。[面包板接线图](../../doc/INMP441-ESP32-S3接线指南.html)
+| MAX98357 丝印 | ESP32-S3 / 面包板 |
+|---|---|
+| VIN | 与 ESP32 5V 相连的正电源轨 |
+| GND | 地轨 |
+| BCLK | GPIO5，与麦克风 SCK 同一条线 |
+| LRC | GPIO6，与麦克风 WS 同一条线 |
+| DIN | GPIO8，ESP32 数据输出 |
+| SD | 接 5V 正电源轨，高于 1.44 V 取左声道；悬空会被内部 100 kΩ 下拉关断 |
+| GAIN | 悬空，9 dB；直接接 GND 为 12 dB，增益上电锁存 |
+| SPK+ / SPK− | 扬声器两根线，BTL 差分输出，负端不可接 GND |
+
+两条时钟线各分叉一次即可同时驱动麦克风和功放，两个模块都是从机，并联不影响电平。面包板中间孔区同一列 5 孔相通，适合做这种一分二；模块的 7 根排针也可以直接插在同一行。功放是 BTL 输出，喇叭线只能进绿色端子，不能插到 LRC / BCLK / DIN / GAIN / SD / GND / VIN 排针上。
+
+沿用 GC9A01 的 CS 9、DC 10、MOSI 11、SCK 12、RST 18。麦克风与功放共用 I²S，屏幕的 SPI 各用自己的时钟线。[面包板接线图](../../doc/INMP441-ESP32-S3接线指南.html)
 
 实测板为 16 MiB Flash、8 MiB OPI PSRAM。麦克风采用 16 kHz Philips I²S，从 32 位立体声时隙提取左声道并转换为有符号 16 位 PCM。单麦 AFE 和中文 MultiNet 7 持续处理声音。词表包含「魂大人」的一遍和连读两遍两种拼音序列。待唤醒时忽略三条动作口令。串口输出识别事件和资源统计，音频只在内存中处理。
+
+## 语音播报
+
+MAX98357 与麦克风共用 `I2S_NUM_0` 的 BCLK 和 WS，发送通道必须和接收通道在同一次 `i2s_new_channel()` 里申请（见 `voice_audio.cpp`）。因为时钟共用，播放采样率也被锁在 16 kHz，播报语音够用，放音乐会明显发闷。
+
+播报内容由 `tools/make_clips.py` 用 macOS `say`（Tingting）和 `afconvert` 生成 16 kHz 单声道 16 位 PCM，共 18 段约 296 KiB，写入 `voice_clips.h` 与 `voice_clips_data.c`。板上没有 TTS 引擎，「当前温度二十三度」这类句子由单字片段按数字读法拼接而成，片段之间留 30 ms 静音。
+
+- 「看温度」播报 `当前温度` + 读数 + `度`；读数过期时播报「还没有温度读数」。
+- 「看时间」播报 `现在时间` + 时 + `点` + 分 + `分`；未校准时播报「时间还没有校准」。
+- 播放期间 `voiceAudioSetSpeaking(true)` 让采音任务喂静音，播完再放 200 ms 静音才恢复，避免喇叭声被识别成口令。
+- 播放任务固定在 core 1、优先级 3，队列长度 2，队满时丢弃并打印 `VOICE speak dropped`。
+
+重新生成素材：在仓库根目录运行 `python3 prototypes/voice_commands/tools/make_clips.py`。数据放在 `.c` 文件里，`scripts/check-size.sh` 只扫描 `*.cpp` / `*.h` / `*.ino`，所以不会触发 400 行限制。
 
 默认 `VOICE_STAGE=1`。ESP-SR 2.4.6 启动时会跳过模型包里的单行兼容记录并报告一次拒绝。随后应用以 BPE 拼音子词注册正式词表，可用 `VOICE words count=5 rejected=0` 核对。后续阶段根据实机数据评估。[语音唤醒技术设计](../../doc/作品4语音唤醒技术设计文档.html)
 

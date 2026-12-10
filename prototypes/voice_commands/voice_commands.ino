@@ -6,7 +6,9 @@
 #include "labels.h"
 #include "recognizer.h"
 #include "voice_clock.h"
+#include "voice_meter.h"
 #include "voice_params.h"
+#include "voice_speaker.h"
 #include "voice_vocabulary.h"
 #include "wheelchair_icon.h"
 
@@ -178,7 +180,9 @@ void resources(const char *stage) {
 }
 
 // Optional USB time source. 'T'+10 Unix digits+'\n' sets the clock.
-// '?' only reports status; neither message can open the voice command window.
+// 'S' plays a fixed test phrase through the speaker, bypassing recognition.
+// 'V' steps the playback trim 6 dB and replays that phrase, for A/B by ear.
+// '?' only reports status; none of these messages can open the voice command window.
 void pollSerial() {
     static char digits[11]{};
     static int count = -1;
@@ -189,6 +193,24 @@ void pollSerial() {
             resources("query");
             count = -1;
         } else if (ch == 'T') count = 0;
+        else if (ch == 'S') {
+            // Speaker self-test: bypasses recognition and the DHT11 reading.
+            Serial.printf("VOICE speak test queued=%d\n", voiceSpeakTemperature(23.0f, true));
+            count = -1;
+        }
+        else if (ch == 'V') {
+            // Trim, then replay the same phrase so one keystroke is one A/B step.
+            voiceSpeakCycleTrim();
+            Serial.printf("VOICE speak test queued=%d\n", voiceSpeakTemperature(23.0f, true));
+            count = -1;
+        }
+        else if (ch == 'B') {
+            // Acoustic self-test: 1 kHz tone, microphone envelope analysed while it plays.
+            meter::toneStart();
+            voiceSpeakTone(1000, 1500);
+            meter::toneReport();
+            count = -1;
+        }
         else if (ch == 'M') { voiceDumpMeter(); count = -1; }
         else if (ch == 'P') { voicePrintPipeline(); count = -1; }
         else if (ch == 'N') { voiceToggleNs(); count = -1; }
@@ -220,6 +242,10 @@ void setup() {
     const bool ready = events && startRecognizer(events);
     draw(ready ? View::Waiting : View::InitError);
     Serial.println(ready ? "VOICE ready" : "VOICE init failed");
+    // The speaker shares the microphone's I2S port, so it can only start once
+    // the recognizer has created both channels.
+    const bool speaker = ready && voiceSpeakerStart();
+    Serial.printf("VOICE speaker ready=%d\n", speaker);
     resources("after");
     startVoiceClock();
 }
@@ -241,8 +267,24 @@ void loop() {
                 if (view != View::Listening) draw(View::Listening);
                 break;
             case VoiceEvent::Timeout: draw(View::Waiting); break;
-            case VoiceEvent::Temperature: draw(View::Temperature); break;
-            case VoiceEvent::Clock: draw(View::Clock); break;
+            case VoiceEvent::Temperature: {
+                draw(View::Temperature);
+                voiceSpeakTemperature(celsius, !isnan(celsius) && millis() - okAt <= 6500);
+                break;
+            }
+            case VoiceEvent::Clock: {
+                draw(View::Clock);
+                time_t utc = time(nullptr);
+                if (voiceClockReady(utc)) {
+                    utc += 8 * 3600;
+                    struct tm local{};
+                    gmtime_r(&utc, &local);
+                    voiceSpeakClock(local.tm_hour, local.tm_min, true);
+                } else {
+                    voiceSpeakClock(0, 0, false);
+                }
+                break;
+            }
             case VoiceEvent::Fireworks: draw(View::Fireworks); break;
             case VoiceEvent::Fault: draw(View::AudioError); Serial.println("VOICE audio fault"); break;
         }

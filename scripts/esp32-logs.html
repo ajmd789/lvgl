@@ -75,6 +75,7 @@
       <input id="filter" type="search" placeholder="搜索日志" aria-label="搜索日志" autocomplete="off">
       <label><input id="follow" type="checkbox" checked>跟随最新</label>
       <button id="serial-control" type="button" disabled>释放串口</button>
+      <button id="send-s" type="button" disabled title="向设备发送字符 S，触发喇叭自检">发送 S</button>
       <a href="/logs.txt" download>导出全部日志</a>
     </div>
     <div class="summary">
@@ -92,6 +93,7 @@
     const connection = document.getElementById('connection');
     const device = document.getElementById('device');
     const serialControl = document.getElementById('serial-control');
+    const sendS = document.getElementById('send-s');
     let entries = [];
     let latest = 0;
     let stream = '';
@@ -132,11 +134,13 @@
         serialReleased = data.released;
         serialControl.textContent = serialReleased ? '重新连接' : '释放串口';
         serialControl.disabled = Boolean(serialAction);
+        sendS.disabled = !data.connected || Boolean(serialAction);
       } catch {
         connection.dataset.live = 'false';
         device.textContent = serialAction ? '串口操作失败，正在读取状态' : '日志工具已断开，正在重连';
         serialAction = '';
         serialControl.disabled = true;
+        sendS.disabled = true;
       } finally {
         setTimeout(refresh, 500);
       }
@@ -149,6 +153,19 @@
     serialControl.addEventListener('click', () => {
       serialControl.disabled = true;
       serialAction = serialReleased ? 'connect' : 'release';
+    });
+    sendS.addEventListener('click', async () => {
+      sendS.disabled = true;
+      try {
+        const response = await fetch('/api/serial/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: 'S' }),
+        });
+        if (!response.ok) throw new Error(response.status);
+      } catch {
+        device.textContent = '发送失败，串口可能已释放';
+      }
     });
     refresh();
   </script>

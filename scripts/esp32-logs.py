@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+from queue import Empty, Queue
 from select import select
 from threading import Event, Lock, Thread
 from time import time
@@ -68,7 +69,7 @@ class LogBuffer:
             }
 
 
-def read_serial(port, baud, buffer, stop):
+def read_serial(port, baud, buffer, stop, outbox):
     fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     original = None
     pending = bytearray()
@@ -82,6 +83,17 @@ def read_serial(port, baud, buffer, stop):
         termios.tcsetattr(fd, termios.TCSANOW, attrs)
         buffer.set_status(port, connected=True)
         while not stop.is_set():
+            # Bytes queued by the page are written from this thread: the fd is
+            # not shared, so the writer never races the reader.
+            while True:
+                try:
+                    payload = outbox.get_nowait()
+                except Empty:
+                    break
+                try:
+                    os.write(fd, payload)
+                except (BlockingIOError, OSError):
+                    pass  # A dropped keystroke is better than a dead reader.
             if not select([fd], [], [], 0.25)[0]:
                 if not os.path.exists(port):
                     raise OSError("USB 已断开")
@@ -122,7 +134,7 @@ def read_serial(port, baud, buffer, stop):
         os.close(fd)
 
 
-def serial_worker(port, baud, buffer, stop):
+def serial_worker(port, baud, buffer, stop, outbox):
     while not stop.is_set():
         ports = [port] if port else [path for pattern in PORT_PATTERNS for path in glob(pattern)]
         if not ports:
@@ -131,7 +143,7 @@ def serial_worker(port, baud, buffer, stop):
             buffer.set_status("发现多个串口，请用 --port 指定一个")
         else:
             try:
-                read_serial(ports[0], baud, buffer, stop)
+                read_serial(ports[0], baud, buffer, stop, outbox)
             except (OSError, termios.error) as error:
                 buffer.set_status(f"{ports[0]} · {error} · 正在重连")
         stop.wait(1)
@@ -145,6 +157,7 @@ class SerialReader:
         self.lock = Lock()
         self.stop = Event()
         self.worker = None
+        self.outbox = Queue()
 
     def connect(self):
         with self.lock:
@@ -152,7 +165,9 @@ class SerialReader:
                 self.stop.clear()
                 self.buffer.set_status("正在查找 ESP32")
                 self.worker = Thread(
-                    target=serial_worker, args=(self.port, self.baud, self.buffer, self.stop), daemon=True
+                    target=serial_worker,
+                    args=(self.port, self.baud, self.buffer, self.stop, self.outbox),
+                    daemon=True,
                 )
                 self.worker.start()
 
@@ -162,7 +177,24 @@ class SerialReader:
                 self.stop.set()
                 self.worker.join()
                 self.worker = None
+            while True:
+                try:
+                    self.outbox.get_nowait()
+                except Empty:
+                    break
             self.buffer.set_status("串口已释放，可以烧录", released=True)
+
+    def send(self, text):
+        """Queue bytes for the device. Short printable ASCII only."""
+        if not isinstance(text, str) or not text or len(text) > 64:
+            return False
+        if any(not (0x20 <= ord(char) <= 0x7E or char == "\n") for char in text):
+            return False
+        with self.lock:
+            if self.worker is None or not self.buffer.connected:
+                return False
+            self.outbox.put(text.encode("ascii"))
+        return True
 
 
 def handler_for(buffer, reader, html):
@@ -214,6 +246,25 @@ def handler_for(buffer, reader, html):
                 reader.release()
             elif self.path == "/api/serial/connect":
                 reader.connect()
+            elif self.path == "/api/serial/send":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    self.send_error(400)
+                    return
+                if length <= 0 or length > 256:
+                    self.send_error(400)
+                    return
+                try:
+                    payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                    data = payload.get("data") if isinstance(payload, dict) else None
+                except (ValueError, UnicodeDecodeError):
+                    self.send_error(400)
+                    return
+                if not reader.send(data):
+                    # Serial released, or the text is not short printable ASCII.
+                    self.send_error(409)
+                    return
             else:
                 self.send_error(404)
                 return

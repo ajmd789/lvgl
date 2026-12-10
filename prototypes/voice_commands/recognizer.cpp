@@ -1,4 +1,5 @@
 #include "recognizer.h"
+#include "voice_audio.h"
 #include "voice_meter.h"
 #include "voice_decision.h"
 #include "voice_vocabulary.h"
@@ -6,20 +7,19 @@
 #include <Arduino.h>
 #include <algorithm>
 #include <atomic>
-#include <driver/i2s_std.h>
 #include <esp_afe_config.h>
 #include <esp_afe_sr_models.h>
 #include <esp_heap_caps.h>
 #include <esp_mn_models.h>
 #include <esp_timer.h>
 #include <model_path.h>
+#include <string.h>
 
 namespace {
 const esp_afe_sr_iface_t *afe;
 esp_afe_sr_data_t *front;
 esp_mn_iface_t *mn;
 model_iface_data_t *decoder;
-i2s_chan_handle_t rx;
 QueueHandle_t events;
 std::atomic<uint32_t> windowDeadlineMs{0};
 
@@ -36,20 +36,13 @@ void publish(VoiceEvent e) {
 }
 
 bool initMic() {
-    i2s_chan_config_t chan = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
-    chan.dma_desc_num = kDmaDescNum;
-    chan.dma_frame_num = kDmaFrameNum;
-    i2s_std_config_t config = {
-        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(kSampleRate),
-        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO),
-        .gpio_cfg = {.mclk = I2S_GPIO_UNUSED, .bclk = GPIO_NUM_5, .ws = GPIO_NUM_6,
-                     .dout = I2S_GPIO_UNUSED, .din = GPIO_NUM_7, .invert_flags = {}}
-    };
-    return i2s_new_channel(&chan, nullptr, &rx) == ESP_OK &&
-           i2s_channel_init_std_mode(rx, &config) == ESP_OK && i2s_channel_enable(rx) == ESP_OK;
+    // The port is shared with the speaker: voiceAudioInit() creates both the
+    // receive and the transmit channel on I2S_NUM_0.
+    return voiceAudioInit();
 }
 
 void feed(void *) {
+    const i2s_chan_handle_t rx = voiceAudioRx();
     const int samples = afe->get_feed_chunksize(front);
     int16_t *pcm = static_cast<int16_t *>(heap_caps_malloc(samples * sizeof(int16_t), MALLOC_CAP_INTERNAL));
     if (pcm) {
@@ -90,6 +83,10 @@ void feed(void *) {
                 }
             }
             if (used != samples) continue;
+            // Mute the feed while the speaker plays: the amplifier output would
+            // otherwise reach the recognizer as speech.
+            meter::toneFeed(pcm, samples);
+            if (voiceAudioSpeaking()) memset(pcm, 0, samples * sizeof(int16_t));
             if (readFailures) {
                 Serial.printf("VOICE I2S recovered after %u interrupted reads\n", readFailures);
                 readFailures = 0;
